@@ -173,11 +173,11 @@
   .result-box a.open-btn{display:inline-block;padding:10px 22px;border-radius:999px;background:var(--accent-2);color:var(--ink);text-decoration:none;font-weight:800;font-size:14px;}
   .item-links-list{list-style:none;margin:16px 0 0;padding:0;text-align:right;}
   .item-links-list li{
-    display:flex;align-items:center;gap:8px;padding:8px 10px;
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;
     background:rgba(0,0,0,.18);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;
   }
   .item-links-list .badge2{font-size:12px;color:var(--accent);flex-shrink:0;}
-  .item-links-list .url2{direction:ltr;font-family:monospace;font-size:12px;color:var(--accent-2);word-break:break-all;flex:1;}
+  .item-links-list .url2{direction:ltr;font-family:monospace;font-size:12px;color:var(--accent-2);word-break:break-all;flex:1 1 260px;}
   .item-links-list .copy-btn{
     flex-shrink:0;background:rgba(79,176,165,.15);border:1px solid rgba(79,176,165,.4);color:var(--accent-2);
     border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;
@@ -342,14 +342,44 @@
       <input type="text" id="brandSubInput" value="الاستشاري حسن عبدالله جاسم">
     </div>
 
+    <div class="field-row" id="socialCard">
+      <div class="step-title" style="margin-top:22px;">📣 المشاركة التلقائية بعد النشر</div>
+      <div id="socialWebNote" class="warn-box mild">الربط مع فيسبوك وإنستغرام متوفر في تطبيق سطح المكتب فقط، لأن مفاتيح الحسابات تُحفظ فيه مشفّرة على جهازك.</div>
+      <div id="socialDesktop" style="display:none;">
+        <div class="hint" id="socialStatus">غير مربوط بعد.</div>
+        <div id="socialConnectForm">
+          <label class="field-label" for="fbAppId">App ID</label>
+          <input type="text" id="fbAppId" autocomplete="off" style="direction:ltr;">
+          <label class="field-label" for="fbAppSecret">App Secret (يُستعمل مرة واحدة ولا يُحفظ)</label>
+          <input type="password" id="fbAppSecret" autocomplete="off" style="direction:ltr;">
+          <label class="field-label" for="fbUserToken">Access Token من Graph API Explorer</label>
+          <input type="password" id="fbUserToken" autocomplete="off" style="direction:ltr;">
+          <button class="secondary" id="fbConnectBtn">🔗 اربط الصفحة</button>
+        </div>
+        <div id="socialConnected" style="display:none;">
+          <label class="field-label" for="fbPageSelect">الصفحة</label>
+          <select id="fbPageSelect"></select>
+          <div style="margin-top:12px;"><label><input type="checkbox" id="autoFb"> انشر تلقائيًا على صفحة فيسبوك</label></div>
+          <div style="margin-top:8px;"><label><input type="checkbox" id="autoIg"> انشر تلقائيًا صورة العمل على إنستغرام</label></div>
+          <div class="hint" id="igHint"></div>
+          <label class="field-label" for="postFooter">نص ثابت أسفل كل منشور (هاتف، هاشتاك) - اختياري</label>
+          <input type="text" id="postFooter">
+          <span class="toggle-token" id="fbDisconnectBtn">🗑 إلغاء الربط</span>
+        </div>
+        <div class="status" id="socialMsg"></div>
+      </div>
+    </div>
+
     <button class="primary" id="publishBtn" disabled>انشر الآن على GitHub Pages 🚀</button>
 
     <ul class="progress-list" id="progressList">
       <li id="pStep1"><span class="dot"></span> التحقق من الحساب</li>
       <li id="pStep2"><span class="dot"></span> تجهيز المستودع (إنشاء أو تحديث)</li>
-      <li id="pStep3"><span class="dot"></span> رفع الصور وصفحات المشاركة</li>
       <li id="pStep4"><span class="dot"></span> رفع الملفات المرفقة (فيديو/PDF)</li>
+      <li id="pStep3"><span class="dot"></span> رفع الصور وصفحات المشاركة</li>
       <li id="pStep5"><span class="dot"></span> تفعيل GitHub Pages</li>
+      <li id="pStep6"><span class="dot"></span> انتظار ظهور الصفحة على الإنترنت</li>
+      <li id="pStep7"><span class="dot"></span> المشاركة على الحسابات المربوطة</li>
     </ul>
 
     <div class="result-box" id="resultBox">
@@ -357,6 +387,8 @@
       <span class="url" id="resultUrl"></span>
       <a class="open-btn" id="openLink" href="#" target="_blank">افتح صفحتك</a>
       <ul class="item-links-list" id="itemLinksList"></ul>
+      <button class="secondary" id="embedBtn">🌐 انسخ كود إضافة المعرض إلى موقع المكتب</button>
+      <div class="hint">الصق الكود مرة واحدة في موقعك، وبعدها يظهر كل عمل جديد فيه تلقائيًا.</div>
     </div>
 
     <div class="status" id="publishStatus"></div>
@@ -632,9 +664,12 @@
     addItemBtn.disabled = !(hasImage && hasSource);
   }
 
+  const FILE_STAMP = Date.now().toString(36);
   function sanitizeFileName(name, prefix){
-    const cleaned = name.replace(/[^a-zA-Z0-9._-]/g, '-');
-    return prefix + '-' + cleaned;
+    const m = /\.([a-zA-Z0-9]{1,5})$/.exec(name);
+    const ext = m ? '.' + m[1].toLowerCase() : '';
+    const base = name.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return prefix + '-' + FILE_STAMP + (base ? '-' + base : '') + ext;
   }
 
   // ---- Add item to gallery ----
@@ -950,7 +985,7 @@ redirectScript +
 
   function resetProgress(){
     progressList.classList.add('show');
-    ['pStep1','pStep2','pStep3','pStep4','pStep5'].forEach(id => {
+    ['pStep1','pStep2','pStep3','pStep4','pStep5','pStep6','pStep7'].forEach(id => {
       document.getElementById(id).classList.remove('active','done','error');
     });
     resultBox.classList.remove('show');
@@ -971,7 +1006,8 @@ redirectScript +
       }
     }
     let putRes = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    const tries = base64Content.length > 8e6 ? 2 : 6;
+    for (let attempt = 0; attempt < tries; attempt++) {
       const body = { message: message, content: base64Content, branch: branch };
       if (sha) body.sha = sha;
       putRes = await fetch(
@@ -1165,6 +1201,138 @@ redirectScript +
     return found;
   }
 
+  // ---- Social sharing (desktop app only; keys live in the main process) ----
+  const desk = window.desktopSocial || null;
+  const $ = id => document.getElementById(id);
+  let social = { connected: false, pages: [], pageId: null };
+
+  function socialSay(text, ok){
+    $('socialMsg').textContent = text;
+    $('socialMsg').style.color = ok ? 'var(--accent-2)' : 'var(--danger)';
+  }
+  function currentPage(){ return social.pages.find(p => p.id === social.pageId) || null; }
+  function renderSocial(){
+    $('socialConnectForm').style.display = social.connected ? 'none' : 'block';
+    $('socialConnected').style.display = social.connected ? 'block' : 'none';
+    const page = currentPage();
+    $('socialStatus').textContent = social.connected
+      ? '✅ مربوط بصفحة: ' + (page ? page.name : '') : 'غير مربوط بعد.';
+    const sel = $('fbPageSelect');
+    sel.innerHTML = '';
+    social.pages.forEach(p => {
+      const o = document.createElement('option');
+      o.value = p.id; o.textContent = p.name; o.selected = p.id === social.pageId;
+      sel.appendChild(o);
+    });
+    const ig = page && page.instagram;
+    $('autoIg').disabled = !ig;
+    if (!ig) $('autoIg').checked = false;
+    $('igHint').textContent = ig ? 'حساب إنستغرام: @' + ig : 'لا يوجد حساب إنستغرام احترافي مربوط بهذه الصفحة.';
+  }
+  function bindRemembered(id, prop){
+    const el = $(id), key = 'gallery_social_' + id;
+    try {
+      const v = localStorage.getItem(key);
+      if (v !== null) el[prop] = prop === 'checked' ? v === '1' : v;
+    } catch (e) {}
+    el.addEventListener('change', () => {
+      try { localStorage.setItem(key, prop === 'checked' ? (el.checked ? '1' : '0') : el.value); } catch (e) {}
+    });
+  }
+  async function deskCall(name, arg){
+    const r = await desk[name](arg);
+    if (!r.ok) throw new Error(r.error);
+    return r.data;
+  }
+  if (desk) {
+    $('socialWebNote').style.display = 'none';
+    $('socialDesktop').style.display = 'block';
+    bindRemembered('autoFb', 'checked');
+    bindRemembered('autoIg', 'checked');
+    bindRemembered('postFooter', 'value');
+    deskCall('status').then(d => { social = d; renderSocial(); }).catch(e => socialSay('❌ ' + e.message));
+    $('fbConnectBtn').addEventListener('click', async () => {
+      $('fbConnectBtn').disabled = true;
+      socialSay('جاري الربط...', true);
+      try {
+        social = await deskCall('connect', {
+          appId: $('fbAppId').value.trim(), appSecret: $('fbAppSecret').value.trim(), userToken: $('fbUserToken').value.trim()
+        });
+        $('fbAppSecret').value = ''; $('fbUserToken').value = '';
+        renderSocial();
+        socialSay('✅ تم الربط.', true);
+      } catch (e) { socialSay('❌ ' + e.message); }
+      $('fbConnectBtn').disabled = false;
+    });
+    $('fbPageSelect').addEventListener('change', async e => {
+      try { social = await deskCall('selectPage', e.target.value); renderSocial(); } catch (err) { socialSay('❌ ' + err.message); }
+    });
+    $('fbDisconnectBtn').addEventListener('click', async () => {
+      try { social = await deskCall('disconnect'); renderSocial(); socialSay('تم إلغاء الربط وحذف المفاتيح من هذا الجهاز.', true); }
+      catch (err) { socialSay('❌ ' + err.message); }
+    });
+  }
+
+  function postText(item){
+    const footer = desk ? $('postFooter').value.trim() : '';
+    return [(item.shareTitle || '').trim(), footer].filter(Boolean).join('\n\n');
+  }
+
+  // Instagram accepts JPEG between 4:5 and 1.91:1 only, so pad anything outside that range
+  async function makeInstagramImage(file){
+    const img = await loadImageFromBlob(file);
+    const iw = img.naturalWidth, ih = img.naturalHeight, ratio = iw / ih;
+    let cw = iw, ch = ih;
+    if (ratio < 0.8) cw = Math.ceil(ih * 0.8) + 1;
+    else if (ratio > 1.91) ch = Math.ceil(iw / 1.91) + 1;
+    const k = Math.min(1, 1440 / cw);
+    const c = document.createElement('canvas');
+    c.width = Math.round(cw * k); c.height = Math.round(ch * k);
+    const x = c.getContext('2d');
+    x.fillStyle = '#0a1e3d'; x.fillRect(0, 0, c.width, c.height);
+    const w = iw * k, h = ih * k;
+    x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+    if (!blob) throw new Error('تعذّر تجهيز صورة إنستغرام');
+    return blob;
+  }
+
+  // A page shared before GitHub Pages serves it gets cached by Facebook as "Page not found"
+  async function waitUntilLive(urls, onTick){
+    const started = Date.now();
+    const pending = new Set(urls);
+    while (Date.now() - started < 8 * 60 * 1000) {
+      for (const u of Array.from(pending)) {
+        try {
+          const r = await fetch(u + '?check=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+          if (r.ok) pending.delete(u);
+        } catch (e) { /* not reachable yet */ }
+      }
+      if (pending.size === 0) return true;
+      onTick(Math.round((Date.now() - started) / 1000));
+      await sleep(5000);
+    }
+    return false;
+  }
+
+  // Works left behind by an interrupted upload: their video/PDF is not in the repo
+  async function dropBrokenItems(items, owner, repoName, branch, token){
+    const present = {};
+    for (const folder of ['videos', 'files']) {
+      if (!items.some(it => (it.href || '').indexOf(folder + '/') === 0)) continue;
+      const r = await fetch('https://api.github.com/repos/' + owner + '/' + repoName + '/contents/' + folder + '?ref=' + branch, { headers: ghHeaders(token), cache: 'no-store' });
+      if (r.status === 404) { present[folder] = new Set(); continue; }
+      if (!r.ok) continue; // unknown: keep everything
+      const list = await r.json();
+      if (Array.isArray(list) && list.length < 1000) present[folder] = new Set(list.map(f => f.name));
+    }
+    return items.filter(it => {
+      const m = /^(videos|files)\/(.+)$/.exec(it.href || '');
+      if (!m || !present[m[1]]) return true;
+      return present[m[1]].has(m[2]) || present[m[1]].has(decodeURIComponent(m[2]));
+    });
+  }
+
   publishBtn.addEventListener('click', async () => {
     const token = tokenInput.value.trim();
     let repoName = repoNameInput.value.trim() || 'my-gallery';
@@ -1190,6 +1358,8 @@ redirectScript +
     const s3 = document.getElementById('pStep3');
     const s4 = document.getElementById('pStep4');
     const s5 = document.getElementById('pStep5');
+    const s6 = document.getElementById('pStep6');
+    const s7 = document.getElementById('pStep7');
 
     try {
       setProgressStep(s1, 'active');
@@ -1239,7 +1409,7 @@ redirectScript +
       if (appendModeCheckbox.checked && !repoIsNew) {
         publishStatus.textContent = 'جاري قراءة الأعمال المنشورة سابقًا...';
         publishStatus.style.color = 'var(--text-dim)';
-        existingItems = await loadExistingItems(owner, repoName, defaultBranch, token);
+        existingItems = await dropBrokenItems(await loadExistingItems(owner, repoName, defaultBranch, token), owner, repoName, defaultBranch, token);
       }
       const startId = existingItems.reduce((mx, it) => Math.max(mx, it.id + 1), 0);
       const coverFiles = [];
@@ -1261,6 +1431,25 @@ redirectScript +
       const indexItems = manifestItems.slice().sort((a, b) => b.id - a.id).map(m => ({
         id: m.id, type: m.type, sourceType: 'link', link: m.href, imageFileName: m.imageFileName, shareTitle: m.shareTitle
       }));
+
+      // Attached files go first: if one fails, no page is published that points to a missing file
+      setProgressStep(s4, 'active');
+      const fileItems = newItems.filter(item => item.sourceType === 'file');
+      for (let i = 0; i < fileItems.length; i++) {
+        const item = fileItems[i];
+        const cfg = uploadableTypes[item.type];
+        const folder = cfg ? cfg.folder : 'files';
+        publishStatus.textContent = 'جاري رفع الملف (' + (i + 1) + '/' + fileItems.length + '): ' + item.localFileName;
+        const base64 = await readFileAsBase64(item.localFile);
+        const fileRes = await putFile(owner, repoName, folder + '/' + encodeURIComponent(item.localFileName), base64, 'رفع ملف: ' + item.localFileName, token, defaultBranch, repoIsNew);
+        if (!fileRes || !fileRes.ok) {
+          const err = fileRes ? await fileRes.json().catch(() => ({})) : {};
+          const mb = (item.localFile.size / 1048576).toFixed(0);
+          throw new Error('لم يقبل GitHub الملف "' + item.localFile.name + '" (' + mb + ' ميجابايت). لم يُنشر العمل، فلا يوجد ما تمسحه. ' +
+            (item.type === 'video' ? 'صغّر الفيديو، أو ارفعه على يوتيوب والصق رابطه هنا. ' : 'صغّر الملف ثم أعد المحاولة. ') + '[' + (err.message || 'خطأ غير معروف') + ']');
+        }
+      }
+      setProgressStep(s4, 'done');
 
       // Step 3: upload the main gallery page, every cover image, and every per-item share page
       setProgressStep(s3, 'active');
@@ -1290,6 +1479,13 @@ redirectScript +
           throw new Error('فشل رفع الصورة "' + item.imageFileName + '": ' + (err.message || 'خطأ غير معروف'));
         }
 
+        if (desk && social.connected && currentPage() && currentPage().instagram) {
+          item.igFileName = 'ig' + item.id + '-' + FILE_STAMP + '.jpg';
+          const igBase64 = await readFileAsBase64(await makeInstagramImage(item.imageFile));
+          const igRes = await putFile(owner, repoName, 'images/' + item.igFileName, igBase64, 'صورة إنستغرام ' + item.id, token, defaultBranch, repoIsNew);
+          if (!igRes || !igRes.ok) item.igFileName = null;
+        }
+
         publishStatus.textContent = 'جاري رفع صفحة المشاركة (' + (i + 1) + '/' + newItems.length + ')...';
         const itemHtml = toBase64Utf8(buildItemHtml(item, baseUrl));
         const itemRes = await putFile(owner, repoName, 'item-' + item.id + '.html', itemHtml, 'صفحة مشاركة للعنصر ' + item.id, token, defaultBranch, repoIsNew);
@@ -1315,23 +1511,6 @@ redirectScript +
       }
       setProgressStep(s3, 'done');
 
-      // Step 4: upload attached video/pdf files
-      setProgressStep(s4, 'active');
-      const fileItems = newItems.filter(item => item.sourceType === 'file');
-      for (let i = 0; i < fileItems.length; i++) {
-        const item = fileItems[i];
-        const cfg = uploadableTypes[item.type];
-        const folder = cfg ? cfg.folder : 'files';
-        publishStatus.textContent = 'جاري رفع الملف (' + (i + 1) + '/' + fileItems.length + '): ' + item.localFileName;
-        const base64 = await readFileAsBase64(item.localFile);
-        const fileRes = await putFile(owner, repoName, folder + '/' + encodeURIComponent(item.localFileName), base64, 'رفع ملف: ' + item.localFileName, token, defaultBranch, repoIsNew);
-        if (!fileRes || !fileRes.ok) {
-          const err = fileRes ? await fileRes.json().catch(() => ({})) : {};
-          throw new Error('فشل رفع الملف "' + item.localFileName + '": ' + (err.message || 'خطأ غير معروف'));
-        }
-      }
-      setProgressStep(s4, 'done');
-
       // Step 5: enable GitHub Pages
       setProgressStep(s5, 'active');
       publishStatus.textContent = 'جاري تفعيل GitHub Pages...';
@@ -1351,24 +1530,97 @@ redirectScript +
       openLink.href = pageUrl;
 
       itemLinksList.innerHTML = '';
+      const shareJobs = [];
       newItems.forEach(item => {
         const meta = typeLabels[item.type] || typeLabels.other;
         const itemUrl = baseUrl + 'item-' + item.id + '.html';
         const li = document.createElement('li');
-        li.innerHTML =
-          '<span class="badge2">' + meta.icon + '</span>' +
-          '<span class="url2">' + itemUrl + '</span>' +
-          '<button class="copy-btn">نسخ</button>';
-        li.querySelector('.copy-btn').addEventListener('click', (e) => copyToClipboard(itemUrl, e.target));
+        li.innerHTML = '<span class="badge2">' + meta.icon + '</span><span class="url2">' + itemUrl + '</span>';
+        const addBtn = (label, fn) => {
+          const btn = document.createElement('button');
+          btn.className = 'copy-btn'; btn.textContent = label;
+          btn.addEventListener('click', () => fn(btn));
+          li.appendChild(btn);
+          return btn;
+        };
+        addBtn('نسخ', btn => copyToClipboard(itemUrl, btn));
+        const lateBtns = [];
+        const note = document.createElement('span');
+        note.className = 'hint'; note.style.flexBasis = '100%';
+        const job = { fb: null, ig: null, lateBtns };
+        const makeShare = (name, call, payload) => {
+          const btn = addBtn('نشر ' + name, () => run());
+          // one successful post per button: a second click must not post twice
+          const run = async () => {
+            btn.disabled = true;
+            btn.textContent = 'جاري النشر ' + name + '...';
+            try {
+              await deskCall(call, payload);
+              btn.textContent = '✓ نُشر ' + name;
+              return true;
+            } catch (e) {
+              btn.textContent = 'أعد المحاولة ' + name;
+              btn.disabled = false;
+              note.textContent = '❌ ' + name + ': ' + e.message;
+              note.style.color = 'var(--danger)';
+              return false;
+            }
+          };
+          lateBtns.push(btn);
+          return run;
+        };
+        if (desk && social.connected) {
+          job.fb = makeShare('على فيسبوك', 'publishFacebook', { link: itemUrl, message: postText(item) });
+          if (item.igFileName) {
+            job.ig = makeShare('على إنستغرام', 'publishInstagram', { imageUrl: baseUrl + 'images/' + item.igFileName, caption: postText(item) });
+          }
+        }
+        const shareText = [postText(item), itemUrl].filter(Boolean).join('\n');
+        lateBtns.push(addBtn('واتساب', () => window.open('https://wa.me/?text=' + encodeURIComponent(shareText), '_blank')));
+        lateBtns.push(addBtn('تيك توك (نسخ النص وفتح الرفع)', btn => {
+          copyToClipboard(shareText, btn);
+          window.open('https://www.tiktok.com/upload', '_blank');
+        }));
+        lateBtns.forEach(x => { x.disabled = true; });
+        li.appendChild(note);
         itemLinksList.appendChild(li);
+        shareJobs.push(job);
       });
+      $('embedBtn').onclick = e => copyToClipboard('<iframe src="' + baseUrl + '" title="أعمال المكتب" style="width:100%;height:900px;border:0" loading="lazy"></iframe>', e.target);
 
       resultBox.classList.add('show');
-      publishStatus.textContent = 'قد يستغرق ظهور الصفحة دقيقة أو دقيقتين بعد أول نشر. يمكنك نسخ رابط أي صورة أعلاه ومشاركته مباشرة على فيسبوك.';
-      publishStatus.style.color = 'var(--text-dim)';
+
+      // Step 6: nothing is shared before the pages, images and files really open
+      setProgressStep(s6, 'active');
+      const liveUrls = [];
+      newItems.forEach(item => {
+        liveUrls.push(baseUrl + 'item-' + item.id + '.html', baseUrl + 'images/' + encodeURIComponent(item.imageFileName));
+        if (item.igFileName) liveUrls.push(baseUrl + 'images/' + item.igFileName);
+        if (item.sourceType === 'file') liveUrls.push(baseUrl + itemHref(item));
+      });
+      publishStatus.style.color = 'var(--accent)';
+      const live = await waitUntilLive(liveUrls, sec => {
+        publishStatus.textContent = '⏳ انتظر ولا تشارك الرابط الآن. GitHub يجهّز الصفحة (' + sec + ' ثانية)...';
+      });
+      shareJobs.forEach(j => j.lateBtns.forEach(x => { x.disabled = false; }));
+      if (!live) throw new Error('رُفعت الأعمال، لكن الصفحة لم تظهر بعد على الإنترنت. لم يُنشر شيء على حساباتك. افتح الرابط بعد دقائق، وعندما يعمل اضغط أزرار المشاركة أعلاه.');
+      setProgressStep(s6, 'done');
+
+      // Step 7: automatic sharing
+      setProgressStep(s7, 'active');
+      let okCount = 0, failCount = 0;
+      for (const job of shareJobs) {
+        if (job.fb && $('autoFb').checked) (await job.fb()) ? okCount++ : failCount++;
+        if (job.ig && $('autoIg').checked) (await job.ig()) ? okCount++ : failCount++;
+      }
+      setProgressStep(s7, failCount ? 'error' : 'done');
+      publishStatus.textContent = failCount
+        ? '⚠️ الصفحة جاهزة، لكن فشلت ' + failCount + ' مشاركة. السبب مكتوب تحت الرابط.'
+        : (okCount ? '✅ الصفحة جاهزة وتمت المشاركة على حساباتك.' : '✅ الصفحة جاهزة. يمكنك مشاركة الرابط الآن.');
+      publishStatus.style.color = failCount ? 'var(--danger)' : 'var(--accent-2)';
 
     } catch (e) {
-      [s1, s2, s3, s4, s5].forEach(el => {
+      [s1, s2, s3, s4, s5, s6, s7].forEach(el => {
         if (el.classList.contains('active')) setProgressStep(el, 'error');
       });
       publishStatus.textContent = '❌ ' + e.message;

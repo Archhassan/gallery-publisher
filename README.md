@@ -8,7 +8,7 @@
 
 ## ⬇️ التنزيل
 
-**[اضغط هنا لتنزيل آخر نسخة (GalleryPublisher-Windows.zip)](../../releases/latest)**
+**[اضغط هنا لتنزيل آخر نسخة (GalleryPublisher-Windows.zip)](https://github.com/Archhassan/gallery-publisher/releases/latest)**
 
 من صفحة الإصدار اختر الملف `GalleryPublisher-Windows.zip` ضمن **Assets**.
 
@@ -22,6 +22,8 @@
 - عنوان مشاركة مخصص لكل صورة يظهر في بطاقة فيسبوك.
 - نشر تلقائي إلى GitHub Pages عبر Personal Access Token.
 - **إضافة إلى المعرض الموجود:** كل نشر جديد يُضاف إلى أعمالك السابقة في المستودع نفسه ولا يمسحها، ولكل عمل رابط مشاركته الخاص. مناسب لتجميع كل أعمال المكتب في صفحة واحدة.
+- **المشاركة بعد النشر:** نشر على صفحة فيسبوك وعلى إنستغرام من داخل التطبيق، وأزرار لواتساب وتيك توك، وكود لإضافة المعرض إلى موقعك.
+- ينتظر التطبيق ظهور الصفحة على الإنترنت قبل أي مشاركة.
 - خيار «تذكّر الرمز على هذا الجهاز فقط».
 - تنزيل المعرض كملف `gallery.zip` للنشر اليدوي.
 - يعمل بدون تثبيت.
@@ -38,6 +40,10 @@
 
 GitHub ← Settings ← Developer settings ← Personal access tokens ← **Tokens (classic)** ← Generate new token، وفعّل الصلاحية **repo** فقط.
 الرمز يبقى على جهازك ولا يُرسل إلا إلى `api.github.com`. لا تشاركه مع أحد.
+
+## 📣 ربط فيسبوك وإنستغرام
+
+أنشئ تطبيقاً في [developers.facebook.com](https://developers.facebook.com/apps)، ثم أدخل App ID وApp Secret وAccess Token في التطبيق. لا يُحفظ App Secret، وتُحفظ مفاتيح الصفحات مشفّرة على جهازك. لا تضع هذه المفاتيح في المستودع.
 
 ## ⚠️ ملاحظات
 
