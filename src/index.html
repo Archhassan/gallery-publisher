@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>أداة نشر معرض الصور</title>
+<script src="jszip.min.js"></script>
+<style>
+  :root{
+    --ink:#0d1b2a;
+    --sky-deep:#0a1e3d;
+    --sky-mid:#1b3a63;
+    --horizon:#e8a33d;
+    --cloud:#f4ede1;
+    --panel:#12233d;
+    --panel-2:#182c4a;
+    --line:rgba(232,163,61,.25);
+    --text:#f4ede1;
+    --text-dim:#a9bcd6;
+    --accent:#e8a33d;
+    --accent-2:#4fb0a5;
+    --danger:#e0674f;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 50% -10%, var(--sky-mid), var(--sky-deep) 60%),
+      var(--sky-deep);
+    color:var(--text);
+    font-family: "Tahoma", "Segoe UI", "Cairo", sans-serif;
+    min-height:100vh;
+    padding:32px 16px 80px;
+  }
+  .wrap{max-width:960px;margin:0 auto;}
+
+  header{text-align:center;margin-bottom:40px;position:relative;}
+  .eyebrow{letter-spacing:.14em;font-size:12px;color:var(--accent);text-transform:uppercase;margin-bottom:10px;font-weight:700;}
+  h1{
+    font-size:clamp(26px,5vw,40px);
+    margin:0 0 12px;
+    font-weight:800;
+    background: linear-gradient(90deg, var(--cloud), var(--accent) 60%, var(--accent-2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  header p{color:var(--text-dim);max-width:600px;margin:0 auto;line-height:1.9;font-size:15px;}
+  .horizon-line{height:1px;background:linear-gradient(90deg, transparent, var(--line), transparent);margin:28px auto 0;max-width:400px;}
+
+  .card{
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:28px;
+    margin-bottom:24px;
+    box-shadow: 0 20px 50px -25px rgba(0,0,0,.6);
+  }
+  .step-num{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:28px;height:28px;border-radius:50%;
+    background:var(--accent); color:var(--ink); font-weight:800; font-size:14px; margin-left:10px;
+  }
+  .step-title{display:flex;align-items:center;font-size:18px;font-weight:700;margin-bottom:6px;}
+  .step-desc{color:var(--text-dim);font-size:14px;margin:0 0 18px;line-height:1.8;}
+
+  .drop{
+    border:2px dashed var(--line); border-radius:14px; padding:26px 20px; text-align:center;
+    cursor:pointer; transition:.2s; background:rgba(0,0,0,.15);
+  }
+  .drop:hover, .drop.drag{ border-color:var(--accent); background:rgba(232,163,61,.06); }
+  .drop input{display:none;}
+  .drop-icon{font-size:28px;margin-bottom:8px;display:block;}
+  .drop small{color:var(--text-dim);display:block;margin-top:6px;}
+
+  .preview-img{max-width:100%;max-height:200px;border-radius:10px;margin-top:14px;display:none;border:1px solid var(--line);}
+
+  label.field-label{display:block;font-size:13px;color:var(--text-dim);margin-bottom:8px;font-weight:600;margin-top:16px;}
+  input[type=url], input[type=text], select{
+    width:100%; padding:14px 16px; border-radius:10px; border:1px solid var(--line);
+    background:rgba(0,0,0,.2); color:var(--text); font-size:15px; outline:none; transition:.2s;
+    font-family: inherit;
+  }
+  input[type=url]:focus, input[type=text]:focus, select:focus{ border-color:var(--accent); background:rgba(0,0,0,.3); }
+  select{ cursor:pointer; }
+  .hint{font-size:12.5px;color:var(--text-dim);margin-top:8px;line-height:1.7;}
+
+  .source-toggle{display:flex;gap:16px;margin:10px 0 16px;flex-wrap:wrap;}
+  .source-toggle label{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;color:var(--text);}
+  .source-toggle input[type=radio]{accent-color:var(--accent);width:16px;height:16px;cursor:pointer;}
+
+  button.primary{
+    width:100%; padding:16px; border:none; border-radius:12px;
+    background:linear-gradient(90deg, var(--accent), #f0b95e);
+    color:var(--ink); font-size:16px; font-weight:800; cursor:pointer; transition:.15s; margin-top:16px;
+  }
+  button.primary:hover{transform:translateY(-1px); box-shadow:0 10px 25px -12px rgba(232,163,61,.6);}
+  button.primary:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none;}
+
+  button.secondary{
+    width:100%; padding:14px; border-radius:12px; cursor:pointer; margin-top:16px;
+    background:rgba(79,176,165,.15); border:1px solid rgba(79,176,165,.4); color:var(--accent-2);
+    font-size:15px; font-weight:700; transition:.15s;
+  }
+  button.secondary:hover{ background:rgba(79,176,165,.25); }
+  button.secondary:disabled{opacity:.35;cursor:not-allowed;}
+
+  .status{text-align:center;font-size:13px;color:var(--accent-2);margin-top:12px;min-height:18px;}
+
+  .items-list{list-style:none;margin:20px 0 0;padding:0;}
+  .item-row{
+    display:flex; align-items:center; gap:12px; padding:10px;
+    background:rgba(0,0,0,.18); border:1px solid var(--line); border-radius:12px; margin-bottom:10px;
+  }
+  .item-row img{width:56px;height:56px;object-fit:cover;border-radius:8px;flex-shrink:0;}
+  .item-row .info{flex:1;min-width:0;}
+  .item-row .type-badge{font-size:12px;color:var(--accent);font-weight:700;}
+  .item-row .link-text{font-size:12px;color:var(--text-dim);direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;}
+  .item-row .remove-btn{
+    background:rgba(224,103,79,.15); border:1px solid rgba(224,103,79,.4); color:var(--danger);
+    border-radius:8px; width:32px;height:32px;flex-shrink:0;cursor:pointer;font-size:16px;
+  }
+  .item-row .remove-btn:hover{ background:rgba(224,103,79,.3); }
+  .empty-list-note{color:var(--text-dim);font-size:13.5px;text-align:center;padding:18px 0;}
+
+  .gallery-grid{
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:12px; margin-top:6px;
+  }
+  .gallery-grid .cell{
+    position:relative; border-radius:12px; overflow:hidden; border:1px solid var(--line); cursor:pointer;
+    aspect-ratio:1/1; background:rgba(0,0,0,.2);
+  }
+  .gallery-grid .cell img{width:100%;height:100%;object-fit:cover;display:block;transition:.2s;}
+  .gallery-grid .cell:hover img{transform:scale(1.05);}
+  .gallery-grid .cell .badge{
+    position:absolute;top:6px;left:6px;background:rgba(13,27,42,.75);color:var(--accent);
+    font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);
+  }
+  .empty{color:var(--text-dim);font-size:14px;padding:40px;text-align:center;}
+
+  input[type=password]{
+    width:100%; padding:14px 16px; border-radius:10px; border:1px solid var(--line);
+    background:rgba(0,0,0,.2); color:var(--text); font-size:15px; outline:none; transition:.2s;
+    direction:ltr; text-align:left; font-family: monospace;
+  }
+  input[type=password]:focus{ border-color:var(--accent); background:rgba(0,0,0,.3); }
+  .field-row{margin-bottom:16px;}
+  .toggle-token{font-size:12px;color:var(--accent-2);cursor:pointer;margin-top:6px;display:inline-block;user-select:none;}
+  .remember-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px;}
+  .remember-row label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer;}
+  .remember-row input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;}
+  .warn-box{
+    background:rgba(224,103,79,.08); border:1px solid rgba(224,103,79,.35); border-radius:10px;
+    padding:12px 14px; font-size:12.5px; color:#f0b9ab; line-height:1.8; margin-bottom:18px;
+  }
+  .warn-box a{color:var(--accent);}
+  .warn-box.mild{background:rgba(232,163,61,.08);border-color:rgba(232,163,61,.35);color:#f0d9a8;}
+  .progress-list{list-style:none;margin:14px 0 0;padding:0;display:none;}
+  .progress-list.show{display:block;}
+  .progress-list li{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px;color:var(--text-dim);border-bottom:1px solid rgba(255,255,255,.05);}
+  .progress-list li:last-child{border-bottom:none;}
+  .progress-list li .dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.15);flex-shrink:0;}
+  .progress-list li.active .dot{background:var(--accent); box-shadow:0 0 0 3px rgba(232,163,61,.2);}
+  .progress-list li.done{color:var(--text);}
+  .progress-list li.done .dot{background:var(--accent-2);}
+  .progress-list li.error{color:var(--danger);}
+  .progress-list li.error .dot{background:var(--danger);}
+  .result-box{
+    display:none; margin-top:18px; padding:18px; border-radius:12px;
+    background:linear-gradient(90deg, rgba(79,176,165,.12), rgba(232,163,61,.08));
+    border:1px solid rgba(79,176,165,.35); text-align:center;
+  }
+  .result-box.show{display:block;}
+  .result-box .url{direction:ltr;font-family:monospace;font-size:14px;color:var(--accent-2);word-break:break-all;margin:8px 0 14px;display:block;}
+  .result-box a.open-btn{display:inline-block;padding:10px 22px;border-radius:999px;background:var(--accent-2);color:var(--ink);text-decoration:none;font-weight:800;font-size:14px;}
+  .item-links-list{list-style:none;margin:16px 0 0;padding:0;text-align:right;}
+  .item-links-list li{
+    display:flex;align-items:center;gap:8px;padding:8px 10px;
+    background:rgba(0,0,0,.18);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;
+  }
+  .item-links-list .badge2{font-size:12px;color:var(--accent);flex-shrink:0;}
+  .item-links-list .url2{direction:ltr;font-family:monospace;font-size:12px;color:var(--accent-2);word-break:break-all;flex:1;}
+  .item-links-list .copy-btn{
+    flex-shrink:0;background:rgba(79,176,165,.15);border:1px solid rgba(79,176,165,.4);color:var(--accent-2);
+    border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;
+  }
+  .item-links-list .copy-btn:hover{background:rgba(79,176,165,.3);}
+
+  .divider-or{text-align:center;color:var(--text-dim);font-size:12.5px;margin:28px 0;position:relative;}
+  .divider-or::before, .divider-or::after{content:'';position:absolute;top:50%;width:40%;height:1px;background:var(--line);}
+  .divider-or::before{right:0;} .divider-or::after{left:0;}
+
+  .instructions ol{padding-right:20px;padding-left:0;margin:0;color:var(--text-dim);font-size:14.5px;line-height:2.1;}
+  .instructions li{margin-bottom:6px;}
+  .instructions code{background:rgba(0,0,0,.3);padding:2px 8px;border-radius:6px;color:var(--accent-2);font-family: monospace;direction:ltr;display:inline-block;}
+  .instructions a{color:var(--accent);}
+
+  footer{text-align:center;color:var(--text-dim);font-size:12.5px;margin-top:40px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">أداة محلية</div>
+    <h1>معرض صور بروابط قابلة للضغط</h1>
+    <p>ارفع أكثر من صورة، وحدّد لكل صورة رابطها (يوتيوب، بانوراما 360°) أو ارفع فيديو أو ملف PDF مباشرة من جهازك. الأداة تصنع صفحة معرض واحدة تجمع كل شيء، بالإضافة إلى صفحة مستقلة لكل صورة تصلح للمشاركة المباشرة على فيسبوك.</p>
+    <div class="horizon-line"></div>
+  </header>
+
+  <!-- Step 1: Add items -->
+  <div class="card">
+    <div class="step-title"><span class="step-num">١</span> أضف الصور والروابط</div>
+    <p class="step-desc">ارفع صورة (الغلاف)، حدّد نوع المحتوى، ثم إما ألصق رابطًا أو ارفع الملف من جهازك مباشرة (متاح للفيديو وPDF). اضغط "أضف إلى المعرض" وكرّر لكل عنصر.</p>
+
+    <div class="drop" id="dropZone">
+      <span class="drop-icon">🖼️</span>
+      اسحب صورة الغلاف هنا أو اضغط للاختيار
+      <small>JPG أو PNG</small>
+      <input type="file" id="imageInput" accept="image/*">
+    </div>
+    <img id="previewImg" class="preview-img" alt="معاينة الصورة">
+
+    <label class="field-label" for="typeSelect">نوع المحتوى</label>
+    <select id="typeSelect">
+      <option value="video">🎬 فيديو</option>
+      <option value="panorama">🌐 بانوراما 360</option>
+      <option value="pdf">📄 ملف PDF</option>
+      <option value="other">🔗 رابط آخر</option>
+    </select>
+
+    <label class="field-label" for="shareTitleInput">وصف يظهر مع الصورة عند المشاركة على فيسبوك (اختياري)</label>
+    <input type="text" id="shareTitleInput" placeholder="مثال: تصاميم بيت الطويسة - دراسة الإنارة">
+    <div class="hint">إذا تركته فارغًا، سيظهر نص عام بدلاً منه (مثل "فيديو - اضغط للمشاهدة").</div>
+
+    <div class="source-toggle" id="localSourceToggle" style="display:none;">
+      <label><input type="radio" name="itemSource" value="link" checked> 🔗 رابط خارجي</label>
+      <label><input type="radio" name="itemSource" value="file"> 📁 رفع من جهازك</label>
+    </div>
+
+    <div id="linkModeContainer">
+      <label class="field-label" for="linkInput">الرابط (URL)</label>
+      <input type="url" id="linkInput" placeholder="https://example.com/panorama-360">
+      <div class="hint" id="linkExtractHint" style="display:none;color:var(--accent-2);"></div>
+      <div class="hint">إذا لصقت كود iframe كامل بالخطأ، ستستخرج الأداة الرابط الصحيح منه تلقائيًا.</div>
+    </div>
+
+    <div id="fileModeContainer" style="display:none;">
+      <label class="field-label" id="localFileLabel">الملف</label>
+      <div class="drop" id="localDropZone">
+        <span class="drop-icon" id="localDropIcon">📁</span>
+        <span id="localDropText">اسحب الملف هنا أو اضغط للاختيار</span>
+        <small id="localDropHint"></small>
+        <input type="file" id="localFileInput">
+      </div>
+      <div class="hint" id="localFileInfo"></div>
+      <div class="warn-box mild">
+        📌 الملف سيُرفع كملف مستقل ضمن موقعك على GitHub. الملفات الكبيرة جدًا (فيديوهات طويلة عالية الدقة) يُفضّل رفعها على يوتيوب بدل هذا الخيار.
+      </div>
+    </div>
+
+    <button class="secondary" id="addItemBtn" disabled>➕ أضف إلى المعرض</button>
+    <div class="status" id="addStatus"></div>
+
+    <ul class="items-list" id="itemsList"></ul>
+    <div class="empty-list-note" id="emptyListNote">لم تضف أي صورة بعد.</div>
+  </div>
+
+  <!-- Step 2: Preview -->
+  <div class="card">
+    <div class="step-title"><span class="step-num">٢</span> المعاينة</div>
+    <p class="step-desc">هكذا سيظهر المعرض النهائي. جرّب الضغط على أي صورة للتأكد من أنها تعمل (الملفات المرفوعة محليًا هنا تعمل للمعاينة فقط، وتصبح جزءًا حقيقيًا من موقعك بعد النشر).</p>
+    <div class="gallery-grid" id="galleryPreview">
+      <div class="empty" id="emptyGalleryState">أضف صورًا وروابط أعلاه لرؤية المعاينة هنا</div>
+    </div>
+  </div>
+
+  <!-- Step 3: Facebook sharing info -->
+  <div class="card">
+    <div class="step-title"><span class="step-num">٣</span> معلومات المشاركة على فيسبوك (اختياري لكن موصى به)</div>
+    <p class="step-desc">بجانب صفحة المعرض الرئيسية، تصنع الأداة صفحة صغيرة مستقلة لكل صورة (مثل item-1.html) بها معلومات معاينة صحيحة لفيسبوك. لبناء روابطها الكاملة بشكل صحيح، أدخل اسم مستخدمك على GitHub واسم المستودع الذي ستنشر عليه (يمكنك تركهما فارغين الآن وتعبئتهما لاحقًا قبل التنزيل أو النشر).</p>
+    <label class="field-label" for="ghUsernameInput">اسم المستخدم على GitHub</label>
+    <input type="text" id="ghUsernameInput" placeholder="مثال: archhassan">
+    <div class="hint">عند النشر التلقائي (الخطوة ٥) تتعرف الأداة على اسم المستخدم تلقائيًا من رمز الوصول، لذا هذا الحقل يفيد بشكل أساسي عند التنزيل اليدوي (Zip).</div>
+  </div>
+
+  <!-- Step 4: Download -->
+  <div class="card">
+    <div class="step-title"><span class="step-num">٤</span> نزّل صفحتك</div>
+    <p class="step-desc">سيُنزَّل ملف مضغوط <code style="background:rgba(0,0,0,.3);padding:2px 8px;border-radius:6px;color:var(--accent-2);">gallery.zip</code> يحتوي صفحة المعرض الرئيسية، صفحة مستقلة لكل صورة، ومجلدات الصور والملفات المرفقة — كلها جاهزة لرفعها معًا على GitHub Pages.</p>
+    <button class="primary" id="downloadBtn" disabled>نزّل صفحة الويب (gallery.zip)</button>
+    <div class="status" id="statusMsg"></div>
+  </div>
+
+  <!-- Step 5: Auto publish -->
+  <div class="card">
+    <div class="step-title"><span class="step-num">٥</span> انشرها تلقائيًا على GitHub Pages</div>
+    <p class="step-desc">أدخل رمز الوصول، واسم المستودع، وستقوم الأداة برفع كل شيء (الصفحة الرئيسية، صفحة كل صورة، الصور، والملفات المرفقة) وتفعيل GitHub Pages تلقائيًا.</p>
+
+    <div class="warn-box">
+      🔒 الرمز يُستخدم من متصفحك مباشرة للاتصال بـ GitHub فقط، ولا يُرسل إلى أي جهة أخرى. لا تشارك هذا الرمز مع أحد.
+      <br><br>
+      لإنشاء رمز: افتح <a href="https://github.com/settings/tokens/new" target="_blank">github.com/settings/tokens/new</a>، فعّل صلاحية <code style="background:rgba(0,0,0,.3);padding:1px 6px;border-radius:5px;">repo</code> فقط، ثم اضغط "Generate token" وانسخه.
+    </div>
+
+    <div class="field-row">
+      <label class="field-label" for="tokenInput">رمز الوصول (Personal Access Token)</label>
+      <input type="password" id="tokenInput" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx">
+      <span class="toggle-token" id="toggleToken">👁 إظهار الرمز</span>
+      <div class="remember-row">
+        <label><input type="checkbox" id="rememberTokenCheckbox"> تذكّر الرمز على هذا الجهاز فقط</label>
+        <span class="toggle-token" id="forgetTokenBtn" style="display:none;">🗑 نسيان الرمز المحفوظ</span>
+      </div>
+      <div class="hint">عند التفعيل، يُحفظ الرمز داخل متصفحك فقط (localStorage) على هذا الجهاز، ولا يُرسل لأي مكان. إذا كان الجهاز مشتركًا مع آخرين، يُفضّل تركه غير مفعّل.</div>
+    </div>
+
+    <div class="field-row">
+      <label class="field-label" for="repoNameInput">اسم المستودع</label>
+      <input type="text" id="repoNameInput" placeholder="my-gallery" value="my-gallery">
+      <div class="hint">إذا كان الاسم موجودًا مسبقًا في حسابك، ستُحدَّث صفحته بدل إنشاء مستودع جديد.</div>
+    </div>
+
+    <button class="primary" id="publishBtn" disabled>انشر الآن على GitHub Pages 🚀</button>
+
+    <ul class="progress-list" id="progressList">
+      <li id="pStep1"><span class="dot"></span> التحقق من الحساب</li>
+      <li id="pStep2"><span class="dot"></span> تجهيز المستودع (إنشاء أو تحديث)</li>
+      <li id="pStep3"><span class="dot"></span> رفع الصور وصفحات المشاركة</li>
+      <li id="pStep4"><span class="dot"></span> رفع الملفات المرفقة (فيديو/PDF)</li>
+      <li id="pStep5"><span class="dot"></span> تفعيل GitHub Pages</li>
+    </ul>
+
+    <div class="result-box" id="resultBox">
+      ✅ تم النشر بنجاح! صفحة المعرض الرئيسية:
+      <span class="url" id="resultUrl"></span>
+      <a class="open-btn" id="openLink" href="#" target="_blank">افتح صفحتك</a>
+      <ul class="item-links-list" id="itemLinksList"></ul>
+    </div>
+
+    <div class="status" id="publishStatus"></div>
+  </div>
+
+  <div class="divider-or">أو انشرها يدويًا</div>
+
+  <div class="card instructions">
+    <div class="step-title">🧭 النشر اليدوي (بديل)</div>
+    <p class="step-desc">إذا كنت تفضّل عدم استخدام رمز الوصول، نزّل ملف gallery.zip من الخطوة ٤ ثم اتبع هذه الخطوات:</p>
+    <ol>
+      <li>افتح <a href="https://github.com/new" target="_blank">github.com/new</a> وأنشئ مستودعًا جديدًا.</li>
+      <li>فك الضغط عن gallery.zip، ثم اضغط <code>Add file → Upload files</code> واسحب <b>كل الملفات والمجلدات</b> معًا (index.html، وكل صفحات item-N.html، ومجلدات images وvideos/files).</li>
+      <li>اذهب إلى <code>Settings → Pages</code> داخل المستودع.</li>
+      <li>اختر الفرع <code>main</code> والمجلد <code>/ (root)</code> ثم اضغط <code>Save</code>.</li>
+      <li>انتظر دقيقة، ثم صفحتك جاهزة على رابط شبيه بـ: <code>https://username.github.io/my-gallery</code></li>
+    </ol>
+  </div>
+
+  <footer>لكل صورة صفحة مستقلة قابلة للمشاركة على فيسبوك، بجانب صفحة المعرض الرئيسية التي تجمعها كلها</footer>
+</div>
+
+<script>
+  // ---- State ----
+  let galleryItems = []; // {id, dataUrl, imageFile, imageFileName, type, sourceType:'link'|'file', link, localFile, localFileName}
+  let itemCounter = 0;
+  let pendingImageDataUrl = null;
+  let pendingImageFile = null;
+  let pendingLocalFile = null;
+  let currentSourceMode = 'link';
+
+  const typeLabels = {
+    video: { icon: '🎬', text: 'فيديو' },
+    panorama: { icon: '🌐', text: 'بانوراما 360' },
+    pdf: { icon: '📄', text: 'PDF' },
+    other: { icon: '🔗', text: 'رابط' }
+  };
+
+  const uploadableTypes = {
+    video: { folder: 'videos', accept: 'video/*', mimePrefix: 'video/', label: 'ملف الفيديو', dropText: 'اسحب ملف الفيديو هنا أو اضغط للاختيار', dropHint: 'MP4 يُفضّل — الحد العملي تقريبًا 100 ميجابايت', icon: '🎬' },
+    pdf:   { folder: 'files',  accept: 'application/pdf', mimePrefix: 'application/pdf', label: 'ملف PDF', dropText: 'اسحب ملف PDF هنا أو اضغط للاختيار', dropHint: 'PDF فقط — الحد العملي تقريبًا 100 ميجابايت', icon: '📄' }
+  };
+
+  // ---- Elements ----
+  const dropZone = document.getElementById('dropZone');
+  const imageInput = document.getElementById('imageInput');
+  const previewImg = document.getElementById('previewImg');
+  const typeSelect = document.getElementById('typeSelect');
+  const shareTitleInput = document.getElementById('shareTitleInput');
+
+  const localSourceToggle = document.getElementById('localSourceToggle');
+  const linkModeContainer = document.getElementById('linkModeContainer');
+  const fileModeContainer = document.getElementById('fileModeContainer');
+  const linkInput = document.getElementById('linkInput');
+  const linkExtractHint = document.getElementById('linkExtractHint');
+
+  const localDropZone = document.getElementById('localDropZone');
+  const localDropIcon = document.getElementById('localDropIcon');
+  const localDropText = document.getElementById('localDropText');
+  const localDropHint = document.getElementById('localDropHint');
+  const localFileInput = document.getElementById('localFileInput');
+  const localFileInfo = document.getElementById('localFileInfo');
+  const localFileLabel = document.getElementById('localFileLabel');
+
+  const addItemBtn = document.getElementById('addItemBtn');
+  const addStatus = document.getElementById('addStatus');
+  const itemsList = document.getElementById('itemsList');
+  const emptyListNote = document.getElementById('emptyListNote');
+
+  const galleryPreview = document.getElementById('galleryPreview');
+  const emptyGalleryState = document.getElementById('emptyGalleryState');
+
+  const ghUsernameInput = document.getElementById('ghUsernameInput');
+
+  const downloadBtn = document.getElementById('downloadBtn');
+  const statusMsg = document.getElementById('statusMsg');
+
+  const tokenInput = document.getElementById('tokenInput');
+  const toggleToken = document.getElementById('toggleToken');
+  const rememberTokenCheckbox = document.getElementById('rememberTokenCheckbox');
+  const forgetTokenBtn = document.getElementById('forgetTokenBtn');
+  const repoNameInput = document.getElementById('repoNameInput');
+  const publishBtn = document.getElementById('publishBtn');
+  const progressList = document.getElementById('progressList');
+  const resultBox = document.getElementById('resultBox');
+  const resultUrl = document.getElementById('resultUrl');
+  const openLink = document.getElementById('openLink');
+  const itemLinksList = document.getElementById('itemLinksList');
+  const publishStatus = document.getElementById('publishStatus');
+
+  toggleToken.addEventListener('click', () => {
+    const showing = tokenInput.type === 'text';
+    tokenInput.type = showing ? 'password' : 'text';
+    toggleToken.textContent = showing ? '👁 إظهار الرمز' : '🙈 إخفاء الرمز';
+  });
+
+  // ---- Remember token locally (this device only) ----
+  const TOKEN_STORAGE_KEY = 'panorama_gallery_gh_token';
+
+  function refreshForgetBtnVisibility(){
+    forgetTokenBtn.style.display = localStorage.getItem(TOKEN_STORAGE_KEY) ? 'inline-block' : 'none';
+  }
+
+  try {
+    const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (savedToken) {
+      tokenInput.value = savedToken;
+      rememberTokenCheckbox.checked = true;
+    }
+  } catch (e) { /* localStorage unavailable — ignore */ }
+  refreshForgetBtnVisibility();
+
+  function persistTokenIfRemembering(){
+    if (!rememberTokenCheckbox.checked) return;
+    try {
+      const val = tokenInput.value.trim();
+      if (val) localStorage.setItem(TOKEN_STORAGE_KEY, val);
+    } catch (e) { /* ignore */ }
+    refreshForgetBtnVisibility();
+  }
+
+  tokenInput.addEventListener('input', persistTokenIfRemembering);
+
+  rememberTokenCheckbox.addEventListener('change', () => {
+    if (rememberTokenCheckbox.checked) {
+      persistTokenIfRemembering();
+    } else {
+      try { localStorage.removeItem(TOKEN_STORAGE_KEY); } catch (e) { /* ignore */ }
+      refreshForgetBtnVisibility();
+    }
+  });
+
+  forgetTokenBtn.addEventListener('click', () => {
+    try { localStorage.removeItem(TOKEN_STORAGE_KEY); } catch (e) { /* ignore */ }
+    rememberTokenCheckbox.checked = false;
+    tokenInput.value = '';
+    refreshForgetBtnVisibility();
+    publishStatus.textContent = '🗑 تم نسيان الرمز المحفوظ على هذا الجهاز.';
+    publishStatus.style.color = 'var(--text-dim)';
+  });
+
+  // ---- Type / source-mode toggling ----
+  function currentUploadConfig(){
+    return uploadableTypes[typeSelect.value] || null;
+  }
+
+  typeSelect.addEventListener('change', () => {
+    const cfg = currentUploadConfig();
+    localSourceToggle.style.display = cfg ? 'flex' : 'none';
+    if (cfg) {
+      localFileInput.accept = cfg.accept;
+      localFileLabel.textContent = cfg.label;
+      localDropIcon.textContent = cfg.icon;
+      localDropText.textContent = cfg.dropText;
+      localDropHint.textContent = cfg.dropHint;
+    }
+    if (!cfg) setSourceMode('link');
+    pendingLocalFile = null;
+    localFileInfo.textContent = '';
+    localFileInput.value = '';
+    updateAddButtonState();
+  });
+
+  document.querySelectorAll('input[name=itemSource]').forEach(radio => {
+    radio.addEventListener('change', () => setSourceMode(radio.value));
+  });
+
+  function setSourceMode(mode){
+    currentSourceMode = mode;
+    linkModeContainer.style.display = mode === 'link' ? 'block' : 'none';
+    fileModeContainer.style.display = mode === 'file' ? 'block' : 'none';
+    updateAddButtonState();
+  }
+
+  // ---- Cover image upload ----
+  dropZone.addEventListener('click', () => imageInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag');
+    if (e.dataTransfer.files[0]) handleImageFile(e.dataTransfer.files[0]);
+  });
+  imageInput.addEventListener('change', e => {
+    if (e.target.files[0]) handleImageFile(e.target.files[0]);
+  });
+
+  function handleImageFile(file){
+    if (!file.type.startsWith('image/')) {
+      addStatus.textContent = 'الرجاء اختيار ملف صورة صالح للغلاف.';
+      addStatus.style.color = 'var(--danger)';
+      return;
+    }
+    pendingImageFile = file;
+    const reader = new FileReader();
+    reader.onload = e => {
+      pendingImageDataUrl = e.target.result;
+      previewImg.src = pendingImageDataUrl;
+      previewImg.style.display = 'block';
+      addStatus.textContent = '';
+      updateAddButtonState();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ---- Local file upload (video or PDF) ----
+  localDropZone.addEventListener('click', () => localFileInput.click());
+  localDropZone.addEventListener('dragover', e => { e.preventDefault(); localDropZone.classList.add('drag'); });
+  localDropZone.addEventListener('dragleave', () => localDropZone.classList.remove('drag'));
+  localDropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    localDropZone.classList.remove('drag');
+    if (e.dataTransfer.files[0]) handleLocalFile(e.dataTransfer.files[0]);
+  });
+  localFileInput.addEventListener('change', e => {
+    if (e.target.files[0]) handleLocalFile(e.target.files[0]);
+  });
+
+  function handleLocalFile(file){
+    const cfg = currentUploadConfig();
+    if (!cfg) return;
+    const isValid = cfg.mimePrefix.endsWith('/') ? file.type.startsWith(cfg.mimePrefix) : file.type === cfg.mimePrefix;
+    if (!isValid) {
+      addStatus.textContent = 'نوع الملف لا يطابق "' + cfg.label + '". الرجاء اختيار ملف صحيح.';
+      addStatus.style.color = 'var(--danger)';
+      return;
+    }
+    pendingLocalFile = file;
+    const sizeMB = (file.size / (1024*1024)).toFixed(1);
+    let info = '📁 ' + file.name + ' (' + sizeMB + ' ميجابايت)';
+    if (file.size > 95 * 1024 * 1024) {
+      info += ' — ⚠️ حجم كبير، قد يفشل الرفع التلقائي (الحد تقريبًا 100 ميجا).';
+    }
+    localFileInfo.textContent = info;
+    updateAddButtonState();
+  }
+
+  // ---- Link extraction (handles pasted <iframe> embed codes) ----
+  function extractLink(raw){
+    const value = (raw || '').trim();
+    if (!value) return { url: '', extracted: false };
+    if (/^https?:\/\//i.test(value)) return { url: value, extracted: false };
+    const match = value.match(/src\s*=\s*["']([^"']+)["']/i);
+    if (match) return { url: match[1], extracted: true };
+    return { url: value, extracted: false };
+  }
+
+  function getPendingLink(){
+    return extractLink(linkInput.value).url;
+  }
+
+  linkInput.addEventListener('input', () => {
+    const result = extractLink(linkInput.value);
+    if (result.extracted) {
+      linkExtractHint.style.display = 'block';
+      linkExtractHint.textContent = '🔧 تم استخراج الرابط تلقائيًا من كود iframe: ' + result.url;
+    } else {
+      linkExtractHint.style.display = 'none';
+    }
+    updateAddButtonState();
+  });
+
+  function updateAddButtonState(){
+    const hasImage = !!pendingImageDataUrl;
+    const hasSource = currentSourceMode === 'file' ? !!pendingLocalFile : !!getPendingLink();
+    addItemBtn.disabled = !(hasImage && hasSource);
+  }
+
+  function sanitizeFileName(name, prefix){
+    const cleaned = name.replace(/[^a-zA-Z0-9._-]/g, '-');
+    return prefix + '-' + cleaned;
+  }
+
+  // ---- Add item to gallery ----
+  addItemBtn.addEventListener('click', () => {
+    if (!pendingImageDataUrl || !pendingImageFile) return;
+    const id = itemCounter++;
+    const imageFileName = sanitizeFileName(pendingImageFile.name, 'img' + id);
+    const shareTitle = shareTitleInput.value.trim();
+    const cfg = currentUploadConfig();
+
+    if (cfg && currentSourceMode === 'file') {
+      if (!pendingLocalFile) return;
+      const safeName = sanitizeFileName(pendingLocalFile.name, 'file' + id);
+      galleryItems.push({
+        id, dataUrl: pendingImageDataUrl, imageFile: pendingImageFile, imageFileName, shareTitle,
+        type: typeSelect.value, sourceType: 'file', localFile: pendingLocalFile, localFileName: safeName, link: null
+      });
+    } else {
+      const link = getPendingLink();
+      if (!link) return;
+      galleryItems.push({
+        id, dataUrl: pendingImageDataUrl, imageFile: pendingImageFile, imageFileName, shareTitle,
+        type: typeSelect.value, sourceType: 'link', link
+      });
+    }
+
+    // reset the add-item form for the next item
+    pendingImageDataUrl = null;
+    pendingImageFile = null;
+    pendingLocalFile = null;
+    previewImg.style.display = 'none';
+    previewImg.src = '';
+    linkInput.value = '';
+    shareTitleInput.value = '';
+    linkExtractHint.style.display = 'none';
+    localFileInfo.textContent = '';
+    imageInput.value = '';
+    localFileInput.value = '';
+    setSourceMode('link');
+    const linkRadio = document.querySelector('input[name=itemSource][value=link]');
+    if (linkRadio) linkRadio.checked = true;
+    updateAddButtonState();
+
+    addStatus.textContent = '✅ تمت الإضافة إلى المعرض.';
+    addStatus.style.color = 'var(--accent-2)';
+
+    renderItemsList();
+    renderGalleryPreview();
+    updateActionButtonsState();
+  });
+
+  function removeItem(id){
+    galleryItems = galleryItems.filter(item => item.id !== id);
+    renderItemsList();
+    renderGalleryPreview();
+    updateActionButtonsState();
+  }
+
+  function renderItemsList(){
+    itemsList.innerHTML = '';
+    if (galleryItems.length === 0) {
+      emptyListNote.style.display = 'block';
+      return;
+    }
+    emptyListNote.style.display = 'none';
+
+    galleryItems.forEach(item => {
+      const li = document.createElement('li');
+      li.className = 'item-row';
+      const meta = typeLabels[item.type] || typeLabels.other;
+      const linkText = item.sourceType === 'file'
+        ? '📁 ملف مرفوع: ' + item.localFileName
+        : item.link;
+      li.innerHTML =
+        '<img src="' + item.dataUrl + '" alt="">' +
+        '<div class="info">' +
+          '<span class="type-badge">' + meta.icon + ' ' + meta.text + '</span>' +
+          '<span class="link-text">' + linkText + '</span>' +
+        '</div>' +
+        '<button class="remove-btn" title="إزالة">✕</button>';
+      li.querySelector('.remove-btn').addEventListener('click', () => removeItem(item.id));
+      itemsList.appendChild(li);
+    });
+  }
+
+  function renderGalleryPreview(){
+    galleryPreview.innerHTML = '';
+    if (galleryItems.length === 0) {
+      galleryPreview.appendChild(emptyGalleryState);
+      return;
+    }
+    galleryItems.forEach(item => {
+      const meta = typeLabels[item.type] || typeLabels.other;
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.innerHTML = '<span class="badge">' + meta.icon + '</span><img src="' + item.dataUrl + '" alt="">';
+      cell.addEventListener('click', () => {
+        if (item.sourceType === 'file') {
+          window.open(URL.createObjectURL(item.localFile), '_blank');
+        } else {
+          window.open(item.link, '_blank');
+        }
+      });
+      galleryPreview.appendChild(cell);
+    });
+  }
+
+  function updateActionButtonsState(){
+    const ready = galleryItems.length > 0;
+    downloadBtn.disabled = !ready;
+    publishBtn.disabled = !ready;
+  }
+
+  function itemHref(item){
+    if (item.sourceType === 'file') {
+      const cfg = uploadableTypes[item.type];
+      const folder = cfg ? cfg.folder : 'files';
+      return folder + '/' + encodeURIComponent(item.localFileName);
+    }
+    return item.link;
+  }
+
+  // ---- Build the main gallery page (index.html) ----
+  function buildFinalHtml(){
+    const cells = galleryItems.map(item => {
+      const meta = typeLabels[item.type] || typeLabels.other;
+      const href = itemHref(item).replace(/"/g, '&quot;');
+      const imgSrc = 'images/' + encodeURIComponent(item.imageFileName);
+      return '\n      <a class="cell" href="' + href + '" target="_blank" rel="noopener">' +
+             '<span class="badge">' + meta.icon + ' ' + meta.text + '</span>' +
+             '<img src="' + imgSrc + '" alt="">' +
+             '</a>';
+    }).join('');
+
+    return '<!DOCTYPE html>\n' +
+'<html lang="ar" dir="rtl">\n' +
+'<head>\n' +
+'<meta charset="UTF-8">\n' +
+'<meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
+'<title>معرض الصور</title>\n' +
+'<style>\n' +
+'  *{margin:0;padding:0;box-sizing:border-box;}\n' +
+'  body{ background:#0a1e3d; font-family: Tahoma, "Segoe UI", sans-serif; padding:24px; min-height:100vh; }\n' +
+'  .grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(220px,1fr)); gap:16px; max-width:1200px; margin:0 auto; }\n' +
+'  .cell{ position:relative; display:block; border-radius:14px; overflow:hidden; aspect-ratio:1/1; text-decoration:none; border:1px solid rgba(232,163,61,.25); }\n' +
+'  .cell img{ width:100%; height:100%; object-fit:cover; display:block; transition:transform .3s ease, filter .3s ease; }\n' +
+'  .cell:hover img{ transform:scale(1.04); filter:brightness(1.05); }\n' +
+'  .badge{ position:absolute; top:10px; left:10px; background:rgba(13,27,42,.75); color:#e8a33d; font-size:12px; padding:5px 10px; border-radius:999px; border:1px solid rgba(232,163,61,.35); pointer-events:none; }\n' +
+'</style>\n' +
+'</head>\n' +
+'<body>\n' +
+'  <div class="grid">' + cells + '\n  </div>\n' +
+'</body>\n' +
+'</html>';
+  }
+
+  function escapeAttr(str){
+    return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // ---- Build a standalone shareable page for one item, with Open Graph tags ----
+  function buildItemHtml(item, baseUrl){
+    const meta = typeLabels[item.type] || typeLabels.other;
+    const href = itemHref(item).replace(/"/g, '&quot;');
+    const imgRelative = 'images/' + encodeURIComponent(item.imageFileName);
+    const pageFile = 'item-' + item.id + '.html';
+    const titleText = (item.shareTitle && item.shareTitle.trim())
+      ? item.shareTitle.trim()
+      : (meta.text + ' - اضغط للمشاهدة');
+    const safeTitleText = escapeAttr(titleText);
+
+    let ogTags = '';
+    if (baseUrl) {
+      const ogImageUrl = baseUrl + imgRelative;
+      const ogPageUrl = baseUrl + pageFile;
+      ogTags =
+        '\n<meta property="og:type" content="website">' +
+        '\n<meta property="og:title" content="' + safeTitleText + '">' +
+        '\n<meta property="og:description" content="اضغط على الصورة لعرض المحتوى">' +
+        '\n<meta property="og:image" content="' + ogImageUrl + '">' +
+        '\n<meta property="og:url" content="' + ogPageUrl + '">' +
+        '\n<meta name="twitter:card" content="summary_large_image">';
+    }
+
+    return '<!DOCTYPE html>\n' +
+'<html lang="ar" dir="rtl">\n' +
+'<head>\n' +
+'<meta charset="UTF-8">\n' +
+'<meta name="viewport" content="width=device-width, initial-scale=1.0">' + ogTags + '\n' +
+'<title>' + safeTitleText + '</title>\n' +
+'<style>\n' +
+'  *{margin:0;padding:0;box-sizing:border-box;}\n' +
+'  html,body{height:100%;background:#0a1e3d;}\n' +
+'  body{ display:flex; align-items:center; justify-content:center; min-height:100vh; font-family: Tahoma, "Segoe UI", sans-serif; }\n' +
+'  a.frame{ display:block; max-width:100%; max-height:100vh; position:relative; line-height:0; }\n' +
+'  a.frame img{ max-width:100vw; max-height:100vh; width:auto; display:block; transition:transform .3s ease, filter .3s ease; }\n' +
+'  a.frame:hover img{ transform:scale(1.01); filter:brightness(1.05); }\n' +
+'  .hint{ position:absolute; bottom:18px; left:50%; transform:translateX(-50%); background:rgba(13,27,42,.75); color:#e8a33d; font-size:13px; padding:8px 18px; border-radius:999px; border:1px solid rgba(232,163,61,.35); white-space:nowrap; pointer-events:none; }\n' +
+'</style>\n' +
+'</head>\n' +
+'<body>\n' +
+'  <a class="frame" href="' + href + '" target="_blank" rel="noopener">\n' +
+'    <img src="' + imgRelative + '" alt="اضغط للمشاهدة">\n' +
+'    <span class="hint">اضغط للمشاهدة 👆</span>\n' +
+'  </a>\n' +
+'</body>\n' +
+'</html>';
+  }
+
+  function buildBaseUrl(username, repoName){
+    const u = (username || '').trim();
+    const r = (repoName || '').trim();
+    if (!u || !r) return '';
+    return 'https://' + u + '.github.io/' + r + '/';
+  }
+
+  // ---- Download (always a zip: gallery + per-item pages + images + attached files) ----
+  downloadBtn.addEventListener('click', async () => {
+    if (galleryItems.length === 0) return;
+
+    if (typeof JSZip === 'undefined') {
+      statusMsg.textContent = '❌ تعذّر تحميل أداة الضغط (JSZip). تأكد أن جهازك متصل بالإنترنت وأعد المحاولة.';
+      statusMsg.style.color = 'var(--danger)';
+      return;
+    }
+
+    statusMsg.textContent = 'جاري تجهيز الملف المضغوط...';
+    statusMsg.style.color = 'var(--text-dim)';
+
+    const baseUrl = buildBaseUrl(ghUsernameInput.value, repoNameInput.value);
+    if (!baseUrl) {
+      statusMsg.textContent = 'ملاحظة: لم تُدخل اسم المستخدم/المستودع (الخطوة ٣)، لذا صفحات المشاركة لن تحتوي معاينة فيسبوك صحيحة، لكنها ستعمل بشكل طبيعي عند فتحها مباشرة.';
+      statusMsg.style.color = 'var(--text-dim)';
+    }
+
+    const zip = new JSZip();
+    zip.file('index.html', buildFinalHtml());
+
+    const imagesFolder = zip.folder('images');
+    galleryItems.forEach(item => {
+      imagesFolder.file(item.imageFileName, item.imageFile);
+      zip.file('item-' + item.id + '.html', buildItemHtml(item, baseUrl));
+    });
+
+    galleryItems.filter(item => item.sourceType === 'file').forEach(item => {
+      const cfg = uploadableTypes[item.type];
+      const folder = cfg ? cfg.folder : 'files';
+      zip.folder(folder).file(item.localFileName, item.localFile);
+    });
+
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'gallery.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    statusMsg.textContent = '✅ تم تنزيل gallery.zip — فك الضغط وارفع كل الملفات والمجلدات معًا عند النشر اليدوي';
+    statusMsg.style.color = 'var(--accent-2)';
+  });
+
+  // ---- Automatic GitHub Pages publishing ----
+  function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+  function ghHeaders(token){
+    return {
+      'Authorization': 'token ' + token,
+      'Accept': 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+  }
+
+  function toBase64Utf8(str){
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  function readFileAsBase64(file){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setProgressStep(stepEl, state){
+    stepEl.classList.remove('active','done','error');
+    stepEl.classList.add(state);
+  }
+
+  function resetProgress(){
+    progressList.classList.add('show');
+    ['pStep1','pStep2','pStep3','pStep4','pStep5'].forEach(id => {
+      document.getElementById(id).classList.remove('active','done','error');
+    });
+    resultBox.classList.remove('show');
+    itemLinksList.innerHTML = '';
+    publishStatus.textContent = '';
+  }
+
+  async function putFile(owner, repoName, path, base64Content, message, token, branch, repoIsNew){
+    let sha = null;
+    if (!repoIsNew) {
+      const existingFileRes = await fetch(
+        'https://api.github.com/repos/' + owner + '/' + repoName + '/contents/' + path + '?ref=' + branch,
+        { headers: ghHeaders(token) }
+      );
+      if (existingFileRes.ok) {
+        const fileData = await existingFileRes.json();
+        sha = fileData.sha;
+      }
+    }
+    let putRes = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const body = { message: message, content: base64Content, branch: branch };
+      if (sha) body.sha = sha;
+      putRes = await fetch(
+        'https://api.github.com/repos/' + owner + '/' + repoName + '/contents/' + path,
+        { method: 'PUT', headers: ghHeaders(token), body: JSON.stringify(body) }
+      );
+      if (putRes.ok) break;
+      await sleep(1500);
+    }
+    return putRes;
+  }
+
+  function copyToClipboard(text, btn){
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        const old = btn.textContent;
+        btn.textContent = '✓ تم النسخ';
+        setTimeout(() => { btn.textContent = old; }, 1500);
+      });
+    }
+  }
+
+  publishBtn.addEventListener('click', async () => {
+    const token = tokenInput.value.trim();
+    let repoName = repoNameInput.value.trim() || 'my-gallery';
+    repoName = repoName.replace(/[^a-zA-Z0-9._-]/g, '-');
+    repoNameInput.value = repoName;
+
+    if (!token) {
+      publishStatus.textContent = 'الرجاء إدخال رمز الوصول (Personal Access Token) أولاً.';
+      publishStatus.style.color = 'var(--danger)';
+      return;
+    }
+    if (galleryItems.length === 0) {
+      publishStatus.textContent = 'أضف صورة واحدة على الأقل قبل النشر.';
+      publishStatus.style.color = 'var(--danger)';
+      return;
+    }
+
+    publishBtn.disabled = true;
+    resetProgress();
+
+    const s1 = document.getElementById('pStep1');
+    const s2 = document.getElementById('pStep2');
+    const s3 = document.getElementById('pStep3');
+    const s4 = document.getElementById('pStep4');
+    const s5 = document.getElementById('pStep5');
+
+    try {
+      setProgressStep(s1, 'active');
+      const userRes = await fetch('https://api.github.com/user', { headers: ghHeaders(token) });
+      if (!userRes.ok) {
+        throw new Error('فشل التحقق من رمز الوصول. تأكد أنه صحيح وأن صلاحية repo مفعّلة.');
+      }
+      const user = await userRes.json();
+      const owner = user.login;
+      ghUsernameInput.value = owner;
+      setProgressStep(s1, 'done');
+
+      setProgressStep(s2, 'active');
+      let defaultBranch = 'main';
+      let repoIsNew = true;
+
+      const existingRes = await fetch('https://api.github.com/repos/' + owner + '/' + repoName, {
+        headers: ghHeaders(token)
+      });
+
+      if (existingRes.ok) {
+        const existingData = await existingRes.json();
+        defaultBranch = existingData.default_branch || 'main';
+        repoIsNew = false;
+      } else if (existingRes.status === 404) {
+        const createRes = await fetch('https://api.github.com/user/repos', {
+          method: 'POST',
+          headers: ghHeaders(token),
+          body: JSON.stringify({ name: repoName, description: 'معرض صور تم إنشاؤه تلقائيًا', auto_init: true })
+        });
+        if (!createRes.ok) {
+          const err = await createRes.json().catch(() => ({}));
+          throw new Error('فشل إنشاء المستودع: ' + (err.message || createRes.status));
+        }
+        const repoData = await createRes.json();
+        defaultBranch = repoData.default_branch || 'main';
+      } else {
+        const err = await existingRes.json().catch(() => ({}));
+        throw new Error('فشل التحقق من المستودع: ' + (err.message || existingRes.status));
+      }
+      setProgressStep(s2, 'done');
+
+      const baseUrl = buildBaseUrl(owner, repoName);
+
+      // Step 3: upload the main gallery page, every cover image, and every per-item share page
+      setProgressStep(s3, 'active');
+
+      publishStatus.textContent = 'جاري رفع صفحة المعرض الرئيسية...';
+      publishStatus.style.color = 'var(--text-dim)';
+      const indexRes = await putFile(owner, repoName, 'index.html', toBase64Utf8(buildFinalHtml()), 'تحديث معرض الصور', token, defaultBranch, repoIsNew);
+      if (!indexRes || !indexRes.ok) {
+        const err = indexRes ? await indexRes.json().catch(() => ({})) : {};
+        throw new Error('فشل رفع صفحة المعرض: ' + (err.message || 'خطأ غير معروف'));
+      }
+
+      for (let i = 0; i < galleryItems.length; i++) {
+        const item = galleryItems[i];
+        publishStatus.textContent = 'جاري رفع الصورة (' + (i + 1) + '/' + galleryItems.length + '): ' + item.imageFileName;
+        const imgBase64 = await readFileAsBase64(item.imageFile);
+        const imgRes = await putFile(owner, repoName, 'images/' + encodeURIComponent(item.imageFileName), imgBase64, 'رفع صورة: ' + item.imageFileName, token, defaultBranch, repoIsNew);
+        if (!imgRes || !imgRes.ok) {
+          const err = imgRes ? await imgRes.json().catch(() => ({})) : {};
+          throw new Error('فشل رفع الصورة "' + item.imageFileName + '": ' + (err.message || 'خطأ غير معروف'));
+        }
+
+        publishStatus.textContent = 'جاري رفع صفحة المشاركة (' + (i + 1) + '/' + galleryItems.length + ')...';
+        const itemHtml = toBase64Utf8(buildItemHtml(item, baseUrl));
+        const itemRes = await putFile(owner, repoName, 'item-' + item.id + '.html', itemHtml, 'صفحة مشاركة للعنصر ' + item.id, token, defaultBranch, repoIsNew);
+        if (!itemRes || !itemRes.ok) {
+          const err = itemRes ? await itemRes.json().catch(() => ({})) : {};
+          throw new Error('فشل رفع صفحة المشاركة للعنصر ' + item.id + ': ' + (err.message || 'خطأ غير معروف'));
+        }
+      }
+      setProgressStep(s3, 'done');
+
+      // Step 4: upload attached video/pdf files
+      setProgressStep(s4, 'active');
+      const fileItems = galleryItems.filter(item => item.sourceType === 'file');
+      for (let i = 0; i < fileItems.length; i++) {
+        const item = fileItems[i];
+        const cfg = uploadableTypes[item.type];
+        const folder = cfg ? cfg.folder : 'files';
+        publishStatus.textContent = 'جاري رفع الملف (' + (i + 1) + '/' + fileItems.length + '): ' + item.localFileName;
+        const base64 = await readFileAsBase64(item.localFile);
+        const fileRes = await putFile(owner, repoName, folder + '/' + encodeURIComponent(item.localFileName), base64, 'رفع ملف: ' + item.localFileName, token, defaultBranch, repoIsNew);
+        if (!fileRes || !fileRes.ok) {
+          const err = fileRes ? await fileRes.json().catch(() => ({})) : {};
+          throw new Error('فشل رفع الملف "' + item.localFileName + '": ' + (err.message || 'خطأ غير معروف'));
+        }
+      }
+      setProgressStep(s4, 'done');
+
+      // Step 5: enable GitHub Pages
+      setProgressStep(s5, 'active');
+      publishStatus.textContent = 'جاري تفعيل GitHub Pages...';
+      const pagesRes = await fetch('https://api.github.com/repos/' + owner + '/' + repoName + '/pages', {
+        method: 'POST',
+        headers: ghHeaders(token),
+        body: JSON.stringify({ source: { branch: defaultBranch, path: '/' } })
+      });
+      if (!pagesRes.ok && pagesRes.status !== 409) {
+        const err = await pagesRes.json().catch(() => ({}));
+        throw new Error('تم رفع الملفات لكن فشل تفعيل Pages: ' + (err.message || pagesRes.status));
+      }
+      setProgressStep(s5, 'done');
+
+      const pageUrl = baseUrl;
+      resultUrl.textContent = pageUrl;
+      openLink.href = pageUrl;
+
+      itemLinksList.innerHTML = '';
+      galleryItems.forEach(item => {
+        const meta = typeLabels[item.type] || typeLabels.other;
+        const itemUrl = baseUrl + 'item-' + item.id + '.html';
+        const li = document.createElement('li');
+        li.innerHTML =
+          '<span class="badge2">' + meta.icon + '</span>' +
+          '<span class="url2">' + itemUrl + '</span>' +
+          '<button class="copy-btn">نسخ</button>';
+        li.querySelector('.copy-btn').addEventListener('click', (e) => copyToClipboard(itemUrl, e.target));
+        itemLinksList.appendChild(li);
+      });
+
+      resultBox.classList.add('show');
+      publishStatus.textContent = 'قد يستغرق ظهور الصفحة دقيقة أو دقيقتين بعد أول نشر. يمكنك نسخ رابط أي صورة أعلاه ومشاركته مباشرة على فيسبوك.';
+      publishStatus.style.color = 'var(--text-dim)';
+
+    } catch (e) {
+      [s1, s2, s3, s4, s5].forEach(el => {
+        if (el.classList.contains('active')) setProgressStep(el, 'error');
+      });
+      publishStatus.textContent = '❌ ' + e.message;
+      publishStatus.style.color = 'var(--danger)';
+    } finally {
+      publishBtn.disabled = false;
+    }
+  });
+
+  // Initialize: video type is selected by default, so show the source toggle
+  const initCfg = currentUploadConfig();
+  localSourceToggle.style.display = initCfg ? 'flex' : 'none';
+  if (initCfg) {
+    localFileInput.accept = initCfg.accept;
+    localFileLabel.textContent = initCfg.label;
+    localDropIcon.textContent = initCfg.icon;
+    localDropText.textContent = initCfg.dropText;
+    localDropHint.textContent = initCfg.dropHint;
+  }
+</script>
+</body>
+</html>
