@@ -315,7 +315,12 @@
     <div class="field-row">
       <label class="field-label" for="repoNameInput">اسم المستودع</label>
       <input type="text" id="repoNameInput" placeholder="my-gallery" value="my-gallery">
-      <div class="hint">إذا كان الاسم موجودًا مسبقًا في حسابك، ستُحدَّث صفحته بدل إنشاء مستودع جديد.</div>
+      <div class="hint">إذا كان الاسم موجودًا مسبقًا في حسابك، يُستعمل المستودع نفسه.</div>
+    </div>
+
+    <div class="field-row">
+      <label><input type="checkbox" id="appendModeCheckbox" checked> إضافة إلى المعرض الموجود (لا تمسح الأعمال القديمة)</label>
+      <div class="hint">عند التفعيل، تُضاف الأعمال الجديدة إلى أعمال المعرض المنشورة سابقًا في هذا المستودع، ويبقى لكل عمل رابط مشاركته. إذا ألغيت التفعيل، يُستبدل المعرض بالأعمال الحالية فقط.</div>
     </div>
 
     <button class="primary" id="publishBtn" disabled>انشر الآن على GitHub Pages 🚀</button>
@@ -415,6 +420,7 @@
   const rememberTokenCheckbox = document.getElementById('rememberTokenCheckbox');
   const forgetTokenBtn = document.getElementById('forgetTokenBtn');
   const repoNameInput = document.getElementById('repoNameInput');
+  const appendModeCheckbox = document.getElementById('appendModeCheckbox');
   const publishBtn = document.getElementById('publishBtn');
   const progressList = document.getElementById('progressList');
   const resultBox = document.getElementById('resultBox');
@@ -727,8 +733,8 @@
   }
 
   // ---- Build the main gallery page (index.html) ----
-  function buildFinalHtml(){
-    const cells = galleryItems.map(item => {
+  function buildFinalHtml(list){
+    const cells = (list || galleryItems).map(item => {
       const meta = typeLabels[item.type] || typeLabels.other;
       const href = itemHref(item).replace(/"/g, '&quot;');
       const imgSrc = 'images/' + encodeURIComponent(item.imageFileName);
@@ -944,6 +950,75 @@
     }
   }
 
+  // ---- Append mode: read the existing gallery from the repo ----
+  function b64ToUtf8(b64){
+    const bin = atob(b64.replace(/\s/g, ''));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  async function ghGetText(owner, repoName, path, branch, token){
+    const r = await fetch('https://api.github.com/repos/' + owner + '/' + repoName + '/contents/' + path + '?ref=' + branch, { headers: ghHeaders(token) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (Array.isArray(j) || !j.content) return null;
+    return b64ToUtf8(j.content);
+  }
+
+  function typeFromBadge(badgeText){
+    const t = (badgeText || '');
+    for (const k in typeLabels) { if (t.indexOf(typeLabels[k].text) !== -1) return k; }
+    return 'other';
+  }
+
+  // Returns [{id,type,href,imageFileName,shareTitle}] from gallery.json, or by scanning old item-N.html pages
+  async function loadExistingItems(owner, repoName, branch, token){
+    const manifestText = await ghGetText(owner, repoName, 'gallery.json', branch, token);
+    if (manifestText) {
+      try {
+        const data = JSON.parse(manifestText);
+        if (data && Array.isArray(data.items)) return data.items;
+      } catch (e) {}
+    }
+    // Fallback for galleries published before gallery.json existed
+    const listRes = await fetch('https://api.github.com/repos/' + owner + '/' + repoName + '/contents/?ref=' + branch, { headers: ghHeaders(token) });
+    if (!listRes.ok) return [];
+    const list = await listRes.json();
+    if (!Array.isArray(list)) return [];
+    const typeByHref = {};
+    const oldIndex = await ghGetText(owner, repoName, 'index.html', branch, token);
+    if (oldIndex) {
+      const doc = new DOMParser().parseFromString(oldIndex, 'text/html');
+      doc.querySelectorAll('a.cell').forEach(a => {
+        const badge = a.querySelector('.badge');
+        typeByHref[a.getAttribute('href')] = typeFromBadge(badge ? badge.textContent : '');
+      });
+    }
+    const found = [];
+    for (const f of list) {
+      const m = /^item-(\d+)\.html$/.exec(f.name || '');
+      if (!m) continue;
+      const html = await ghGetText(owner, repoName, f.name, branch, token);
+      if (!html) continue;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const a = doc.querySelector('a.frame');
+      const img = doc.querySelector('a.frame img');
+      if (!a || !img) continue;
+      const href = a.getAttribute('href');
+      const imgSrc = img.getAttribute('src') || '';
+      const ogt = doc.querySelector('meta[property="og:title"]');
+      found.push({
+        id: parseInt(m[1], 10),
+        type: typeByHref[href] || 'other',
+        href: href,
+        imageFileName: decodeURIComponent(imgSrc.replace(/^images\//, '')),
+        shareTitle: ogt ? ogt.getAttribute('content') : ''
+      });
+    }
+    found.sort((a, b) => a.id - b.id);
+    return found;
+  }
+
   publishBtn.addEventListener('click', async () => {
     const token = tokenInput.value.trim();
     let repoName = repoNameInput.value.trim() || 'my-gallery';
@@ -1013,20 +1088,43 @@
 
       const baseUrl = buildBaseUrl(owner, repoName);
 
+      // Append mode: keep older works, give the new ones fresh numbers so nothing is overwritten
+      let existingItems = [];
+      if (appendModeCheckbox.checked && !repoIsNew) {
+        publishStatus.textContent = 'جاري قراءة الأعمال المنشورة سابقًا...';
+        publishStatus.style.color = 'var(--text-dim)';
+        existingItems = await loadExistingItems(owner, repoName, defaultBranch, token);
+      }
+      const startId = existingItems.reduce((mx, it) => Math.max(mx, it.id + 1), 0);
+      const newItems = galleryItems.map((item, i) => {
+        const pubId = startId + i;
+        const copy = Object.assign({}, item, { id: pubId });
+        copy.imageFileName = sanitizeFileName(item.imageFile.name, 'img' + pubId);
+        if (item.sourceType === 'file') copy.localFileName = sanitizeFileName(item.localFile.name, 'file' + pubId);
+        return copy;
+      });
+      const manifestItems = newItems.map(it => ({
+        id: it.id, type: it.type, href: itemHref(it), imageFileName: it.imageFileName, shareTitle: it.shareTitle || ''
+      })).concat(existingItems);
+      // newest first on the main page
+      const indexItems = manifestItems.slice().sort((a, b) => b.id - a.id).map(m => ({
+        id: m.id, type: m.type, sourceType: 'link', link: m.href, imageFileName: m.imageFileName, shareTitle: m.shareTitle
+      }));
+
       // Step 3: upload the main gallery page, every cover image, and every per-item share page
       setProgressStep(s3, 'active');
 
       publishStatus.textContent = 'جاري رفع صفحة المعرض الرئيسية...';
       publishStatus.style.color = 'var(--text-dim)';
-      const indexRes = await putFile(owner, repoName, 'index.html', toBase64Utf8(buildFinalHtml()), 'تحديث معرض الصور', token, defaultBranch, repoIsNew);
+      const indexRes = await putFile(owner, repoName, 'index.html', toBase64Utf8(buildFinalHtml(indexItems)), 'تحديث معرض الصور', token, defaultBranch, repoIsNew);
       if (!indexRes || !indexRes.ok) {
         const err = indexRes ? await indexRes.json().catch(() => ({})) : {};
         throw new Error('فشل رفع صفحة المعرض: ' + (err.message || 'خطأ غير معروف'));
       }
 
-      for (let i = 0; i < galleryItems.length; i++) {
-        const item = galleryItems[i];
-        publishStatus.textContent = 'جاري رفع الصورة (' + (i + 1) + '/' + galleryItems.length + '): ' + item.imageFileName;
+      for (let i = 0; i < newItems.length; i++) {
+        const item = newItems[i];
+        publishStatus.textContent = 'جاري رفع الصورة (' + (i + 1) + '/' + newItems.length + '): ' + item.imageFileName;
         const imgBase64 = await readFileAsBase64(item.imageFile);
         const imgRes = await putFile(owner, repoName, 'images/' + encodeURIComponent(item.imageFileName), imgBase64, 'رفع صورة: ' + item.imageFileName, token, defaultBranch, repoIsNew);
         if (!imgRes || !imgRes.ok) {
@@ -1034,7 +1132,7 @@
           throw new Error('فشل رفع الصورة "' + item.imageFileName + '": ' + (err.message || 'خطأ غير معروف'));
         }
 
-        publishStatus.textContent = 'جاري رفع صفحة المشاركة (' + (i + 1) + '/' + galleryItems.length + ')...';
+        publishStatus.textContent = 'جاري رفع صفحة المشاركة (' + (i + 1) + '/' + newItems.length + ')...';
         const itemHtml = toBase64Utf8(buildItemHtml(item, baseUrl));
         const itemRes = await putFile(owner, repoName, 'item-' + item.id + '.html', itemHtml, 'صفحة مشاركة للعنصر ' + item.id, token, defaultBranch, repoIsNew);
         if (!itemRes || !itemRes.ok) {
@@ -1042,11 +1140,17 @@
           throw new Error('فشل رفع صفحة المشاركة للعنصر ' + item.id + ': ' + (err.message || 'خطأ غير معروف'));
         }
       }
+      publishStatus.textContent = 'جاري حفظ قائمة الأعمال...';
+      const manifestRes = await putFile(owner, repoName, 'gallery.json', toBase64Utf8(JSON.stringify({ version: 1, items: manifestItems }, null, 1)), 'تحديث قائمة الأعمال', token, defaultBranch, repoIsNew);
+      if (!manifestRes || !manifestRes.ok) {
+        const err = manifestRes ? await manifestRes.json().catch(() => ({})) : {};
+        throw new Error('فشل حفظ قائمة الأعمال: ' + (err.message || 'خطأ غير معروف'));
+      }
       setProgressStep(s3, 'done');
 
       // Step 4: upload attached video/pdf files
       setProgressStep(s4, 'active');
-      const fileItems = galleryItems.filter(item => item.sourceType === 'file');
+      const fileItems = newItems.filter(item => item.sourceType === 'file');
       for (let i = 0; i < fileItems.length; i++) {
         const item = fileItems[i];
         const cfg = uploadableTypes[item.type];
@@ -1080,7 +1184,7 @@
       openLink.href = pageUrl;
 
       itemLinksList.innerHTML = '';
-      galleryItems.forEach(item => {
+      newItems.forEach(item => {
         const meta = typeLabels[item.type] || typeLabels.other;
         const itemUrl = baseUrl + 'item-' + item.id + '.html';
         const li = document.createElement('li');
