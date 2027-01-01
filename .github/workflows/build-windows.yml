@@ -1,0 +1,34 @@
+﻿name: Build Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["src/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package Windows app
+        run: |
+          curl -sL -o electron.zip https://github.com/electron/electron/releases/download/v33.2.1/electron-v33.2.1-win32-x64.zip
+          mkdir -p GalleryPublisher
+          unzip -q electron.zip -d GalleryPublisher
+          mv GalleryPublisher/electron.exe GalleryPublisher/GalleryPublisher.exe
+          rm -f GalleryPublisher/resources/default_app.asar
+          mkdir -p GalleryPublisher/resources/app
+          cp src/* GalleryPublisher/resources/app/
+          zip -qr -1 GalleryPublisher-Windows.zip GalleryPublisher
+
+      - name: Upload to release v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view v1.0.0 >/dev/null 2>&1 || gh release create v1.0.0 --title "v1.0.0" --notes "Windows desktop app. Unzip and run GalleryPublisher.exe"
+          gh release upload v1.0.0 GalleryPublisher-Windows.zip --clobber
