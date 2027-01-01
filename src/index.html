@@ -323,6 +323,16 @@
       <div class="hint">عند التفعيل، تُضاف الأعمال الجديدة إلى أعمال المعرض المنشورة سابقًا في هذا المستودع، ويبقى لكل عمل رابط مشاركته. إذا ألغيت التفعيل، يُستبدل المعرض بالأعمال الحالية فقط.</div>
     </div>
 
+    <div class="field-row">
+      <label><input type="checkbox" id="directOpenCheckbox" checked> فتح الملف مباشرة من أول ضغطة (بدون صفحة الصورة الوسيطة)</label>
+      <div class="hint">عند التفعيل، الضغط على رابط العمل من فيسبوك يفتح ملف PDF أو الفيديو أو البانوراما فوراً. تبقى صورة العمل والعنوان ظاهرين في منشور فيسبوك. عند إلغاء التفعيل تظهر صفحة فيها الصورة وعبارة في وسطها، وضغطة واحدة عليها تفتح الملف.</div>
+    </div>
+
+    <div class="field-row">
+      <label class="field-label" for="brandTextInput">العبارة التي تظهر في وسط الصورة</label>
+      <input type="text" id="brandTextInput" value="المركز المعماري للمهندس الاستشاري حسن عبدالله جاسم">
+    </div>
+
     <button class="primary" id="publishBtn" disabled>انشر الآن على GitHub Pages 🚀</button>
 
     <ul class="progress-list" id="progressList">
@@ -421,6 +431,8 @@
   const forgetTokenBtn = document.getElementById('forgetTokenBtn');
   const repoNameInput = document.getElementById('repoNameInput');
   const appendModeCheckbox = document.getElementById('appendModeCheckbox');
+  const directOpenCheckbox = document.getElementById('directOpenCheckbox');
+  const brandTextInput = document.getElementById('brandTextInput');
   const publishBtn = document.getElementById('publishBtn');
   const progressList = document.getElementById('progressList');
   const resultBox = document.getElementById('resultBox');
@@ -780,6 +792,19 @@
       ? item.shareTitle.trim()
       : (meta.text + ' - اضغط للمشاهدة');
     const safeTitleText = escapeAttr(titleText);
+    const brandText = (brandTextInput && brandTextInput.value.trim()) || 'المركز المعماري';
+    const actionByType = {
+      pdf: 'اضغط هنا لفتح ملف PDF',
+      video: 'اضغط هنا لمشاهدة الفيديو',
+      panorama: 'اضغط هنا لمشاهدة البانوراما 360',
+      other: 'اضغط هنا لفتح الرابط'
+    };
+    const actionText = actionByType[item.type] || actionByType.other;
+    const directOpen = !directOpenCheckbox || directOpenCheckbox.checked;
+    const rawHref = itemHref(item);
+    const redirectScript = directOpen
+      ? '<script>try{location.replace(' + JSON.stringify(rawHref).replace(/</g, '\\u003c') + ');}catch(e){}<\/script>\n'
+      : '';
 
     let ogTags = '';
     if (baseUrl) {
@@ -804,17 +829,20 @@
 '  *{margin:0;padding:0;box-sizing:border-box;}\n' +
 '  html,body{height:100%;background:#0a1e3d;}\n' +
 '  body{ display:flex; align-items:center; justify-content:center; min-height:100vh; font-family: Tahoma, "Segoe UI", sans-serif; }\n' +
-'  a.frame{ display:block; max-width:100%; max-height:100vh; position:relative; line-height:0; }\n' +
+'  a.frame{ display:block; max-width:100%; max-height:100vh; position:relative; line-height:0; text-decoration:none; }\n' +
 '  a.frame img{ max-width:100vw; max-height:100vh; width:auto; display:block; transition:transform .3s ease, filter .3s ease; }\n' +
 '  a.frame:hover img{ transform:scale(1.01); filter:brightness(1.05); }\n' +
-'  .hint{ position:absolute; bottom:18px; left:50%; transform:translateX(-50%); background:rgba(13,27,42,.75); color:#e8a33d; font-size:13px; padding:8px 18px; border-radius:999px; border:1px solid rgba(232,163,61,.35); white-space:nowrap; pointer-events:none; }\n' +
+'  .center{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:min(86%,560px); text-align:center; line-height:1.7; background:rgba(10,30,61,.72); border:1px solid rgba(232,163,61,.55); border-radius:18px; padding:18px 20px; pointer-events:none; backdrop-filter:blur(2px); }\n' +
+'  .center b{ display:block; color:#fff; font-size:clamp(15px,2.6vw,22px); margin-bottom:6px; }\n' +
+'  .center span{ display:inline-block; color:#e8a33d; font-size:clamp(14px,2.2vw,19px); font-weight:bold; }\n' +
 '</style>\n' +
 '</head>\n' +
 '<body>\n' +
-'  <a class="frame" href="' + href + '" target="_blank" rel="noopener">\n' +
+'  <a class="frame" href="' + href + '">\n' +
 '    <img src="' + imgRelative + '" alt="اضغط للمشاهدة">\n' +
-'    <span class="hint">اضغط للمشاهدة 👆</span>\n' +
+'    <div class="center"><b>' + escapeAttr(brandText) + '</b><span>' + actionText + ' 👆</span></div>\n' +
 '  </a>\n' +
+redirectScript +
 '</body>\n' +
 '</html>';
   }
@@ -1140,6 +1168,15 @@
           throw new Error('فشل رفع صفحة المشاركة للعنصر ' + item.id + ': ' + (err.message || 'خطأ غير معروف'));
         }
       }
+      if (existingItems.length > 0) {
+        for (let i = 0; i < existingItems.length; i++) {
+          const m = existingItems[i];
+          publishStatus.textContent = 'جاري تحديث صفحة المشاركة للعمل القديم (' + (i + 1) + '/' + existingItems.length + ')...';
+          const oldItem = { id: m.id, type: m.type, sourceType: 'link', link: m.href, imageFileName: m.imageFileName, shareTitle: m.shareTitle };
+          await putFile(owner, repoName, 'item-' + m.id + '.html', toBase64Utf8(buildItemHtml(oldItem, baseUrl)), 'تحديث صفحة المشاركة ' + m.id, token, defaultBranch, repoIsNew);
+        }
+      }
+
       publishStatus.textContent = 'جاري حفظ قائمة الأعمال...';
       const manifestRes = await putFile(owner, repoName, 'gallery.json', toBase64Utf8(JSON.stringify({ version: 1, items: manifestItems }, null, 1)), 'تحديث قائمة الأعمال', token, defaultBranch, repoIsNew);
       if (!manifestRes || !manifestRes.ok) {
