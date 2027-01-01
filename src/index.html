@@ -626,7 +626,9 @@
     pendingLocalFile = file;
     const sizeMB = (file.size / (1024*1024)).toFixed(1);
     let info = '📁 ' + file.name + ' (' + sizeMB + ' ميجابايت)';
-    if (file.size > 95 * 1024 * 1024) {
+    if (window.desktopVideo && typeSelect.value === 'video' && file.size > MAX_VIDEO_BYTES) {
+      info += ' — 🎬 سيصغّره البرنامج تلقائيًا عند النشر.';
+    } else if (file.size > 95 * 1024 * 1024) {
       info += ' — ⚠️ حجم كبير، قد يفشل الرفع التلقائي (الحد تقريبًا 100 ميجا).';
     }
     localFileInfo.textContent = info;
@@ -664,6 +666,7 @@
     addItemBtn.disabled = !(hasImage && hasSource);
   }
 
+  const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
   const FILE_STAMP = Date.now().toString(36);
   function sanitizeFileName(name, prefix){
     const m = /\.([a-zA-Z0-9]{1,5})$/.exec(name);
@@ -1412,6 +1415,22 @@ redirectScript +
         existingItems = await dropBrokenItems(await loadExistingItems(owner, repoName, defaultBranch, token), owner, repoName, defaultBranch, token);
       }
       const startId = existingItems.reduce((mx, it) => Math.max(mx, it.id + 1), 0);
+      if (window.desktopVideo) {
+        for (const item of galleryItems) {
+          if (item.type !== 'video' || item.sourceType !== 'file' || item.localFile.size <= MAX_VIDEO_BYTES) continue;
+          const before = (item.localFile.size / 1048576).toFixed(0);
+          publishStatus.style.color = 'var(--accent)';
+          publishStatus.textContent = '🎬 جاري تصغير الفيديو (' + before + ' ميجابايت)...';
+          const r = await window.desktopVideo.compress(item.localFile, p => {
+            publishStatus.textContent = p.stage === 'download'
+              ? '⬇️ تنزيل أداة تصغير الفيديو، مرة واحدة فقط (' + p.percent + '%)...'
+              : '🎬 جاري تصغير الفيديو من ' + before + ' ميجابايت (' + p.percent + '%)...';
+          });
+          if (!r.ok) throw new Error(r.error);
+          // keep the small copy, so a retry does not shrink it again
+          item.localFile = new File([r.data], item.localFile.name.replace(/\.[^.]*$/, '') + '.mp4', { type: 'video/mp4' });
+        }
+      }
       const coverFiles = [];
       for (let i = 0; i < galleryItems.length; i++) {
         publishStatus.textContent = 'جاري تجهيز الصورة (' + (i + 1) + '/' + galleryItems.length + ')...';
@@ -1444,6 +1463,7 @@ redirectScript +
         const fileRes = await putFile(owner, repoName, folder + '/' + encodeURIComponent(item.localFileName), base64, 'رفع ملف: ' + item.localFileName, token, defaultBranch, repoIsNew);
         if (!fileRes || !fileRes.ok) {
           const err = fileRes ? await fileRes.json().catch(() => ({})) : {};
+          if (fileRes && fileRes.status === 401) throw new Error('رمز GitHub لم يعد صالحًا. أنشئ رمزًا جديدًا والصقه في خانة رمز الوصول. لم يُنشر العمل.');
           const mb = (item.localFile.size / 1048576).toFixed(0);
           throw new Error('لم يقبل GitHub الملف "' + item.localFile.name + '" (' + mb + ' ميجابايت). لم يُنشر العمل، فلا يوجد ما تمسحه. ' +
             (item.type === 'video' ? 'صغّر الفيديو، أو ارفعه على يوتيوب والصق رابطه هنا. ' : 'صغّر الملف ثم أعد المحاولة. ') + '[' + (err.message || 'خطأ غير معروف') + ']');

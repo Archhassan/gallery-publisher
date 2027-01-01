@@ -2,6 +2,7 @@ const { app, BrowserWindow, shell, Menu, ipcMain, safeStorage, net } = require('
 const path = require('path');
 const fs = require('fs');
 const createSocial = require('./social');
+const createVideo = require('./video');
 
 const storeFile = () => path.join(app.getPath('userData'), 'social.bin');
 // Keys are encrypted with the Windows account (DPAPI); they are never written as plain text
@@ -34,13 +35,16 @@ function createWindow() {
 
 app.whenReady().then(() => {
   const social = createSocial({ fetch: (u, o) => net.fetch(u, o), load, save });
-  for (const name of Object.keys(social)) {
-    ipcMain.handle('social:' + name, async (event, arg) => {
-      if (!event.senderFrame || !event.senderFrame.url.startsWith('file:')) return { ok: false, error: 'مرفوض' };
-      try { return { ok: true, data: await social[name](arg) }; }
-      catch (e) { return { ok: false, error: e.message }; }
-    });
-  }
+  const video = createVideo({ fetch: (u, o) => net.fetch(u, o), toolPath: path.join(app.getPath('userData'), 'ffmpeg.exe') });
+  const expose = (channel, fn) => ipcMain.handle(channel, async (event, arg) => {
+    if (!event.senderFrame || !event.senderFrame.url.startsWith('file:')) return { ok: false, error: 'مرفوض' };
+    try { return { ok: true, data: await fn(arg, event) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  for (const name of Object.keys(social)) expose('social:' + name, arg => social[name](arg));
+  expose('video:compress', (file, event) => video.compress(file, p => {
+    if (!event.sender.isDestroyed()) event.sender.send('video:progress', p);
+  }));
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());
